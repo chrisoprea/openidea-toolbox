@@ -1,7 +1,11 @@
 //! Product update check and verified installation.
 //! Installers are only run after explicit user action, visibly (no silent flags, no elevation).
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use sqlx::SqlitePool;
 
@@ -146,7 +150,30 @@ pub async fn check_all(db: &SqlitePool, client: &reqwest::Client, sink: &dyn Eve
     Ok(out)
 }
 
-/// Downloads the release's Windows package, verifies it and installs it.
+/// Unpacks a verified package into the product's managed folder `target`. Returns the new program
+/// file when the package is one (an AppImage, named after its release), since the installation
+/// then has to follow it.
+fn install_managed(package: Package, file: &Path, target: &Path, file_name: &str, version: &str) -> AppResult<Option<PathBuf>> {
+    use archive::ArchiveKind::{TarGz, Zip};
+    let program = match package {
+        // Bundles keep their own version in Info.plist; writing into them breaks the signature.
+        Package::AppZip => return archive::install_bundle(Zip, file, target).map(|_| None),
+        Package::AppTarGz => return archive::install_bundle(TarGz, file, target).map(|_| None),
+        // Canonical, as detection records it, so it does not count as a second installation.
+        Package::AppImage => {
+            let installed = archive::install_file(file, target, file_name)?;
+            Some(dunce::canonicalize(&installed).unwrap_or(installed))
+        }
+        Package::TarGz => archive::install_archive(TarGz, file, target).map(|_| None)?,
+        _ => archive::install_archive(Zip, file, target).map(|_| None)?,
+    };
+    // Portable builds often carry no version resource; remember what was installed.
+    std::fs::write(target.join(crate::integrations::VERSION_MARKER), version)?;
+    Ok(program)
+}
+
+/// Downloads the release's package, verifies it and installs it. Returns the new program file
+/// when it has a new path (see `install_managed`).
 /// `progress_key` identifies the row the UI shows progress on (installation id or product key).
 async fn fetch_and_apply(
     client: &reqwest::Client,
@@ -156,7 +183,7 @@ async fn fetch_and_apply(
     release: &Release,
     progress_key: &str,
     update: bool,
-) -> AppResult<()> {
+) -> AppResult<Option<PathBuf>> {
     let installer = d.installer().ok_or_else(|| AppError::unsupported("This product must be installed manually"))?;
     let (asset, proof) =
         installer_assets(release, installer).ok_or_else(|| AppError::update("The release has no package for this system"))?;
@@ -195,28 +222,13 @@ async fn fetch_and_apply(
                 let file = dest.clone();
                 let version = release.version.as_str().to_string();
                 let file_name = file_name.clone();
-                tokio::task::spawn_blocking(move || {
-                    use archive::ArchiveKind::{TarGz, Zip};
-                    match package {
-                        // Bundles keep their own version in Info.plist; writing into them breaks the signature.
-                        Package::AppZip => return archive::install_bundle(Zip, &file, &target),
-                        Package::AppTarGz => return archive::install_bundle(TarGz, &file, &target),
-                        Package::AppImage => {
-                            archive::install_file(&file, &target, &file_name)?;
-                        }
-                        Package::TarGz => archive::install_archive(TarGz, &file, &target)?,
-                        _ => archive::install_archive(Zip, &file, &target)?,
-                    }
-                    // Portable builds often carry no version resource; remember what was installed.
-                    std::fs::write(target.join(crate::integrations::VERSION_MARKER), version)?;
-                    Ok::<_, AppError>(())
-                })
-                .await
-                .map_err(|e| AppError::update("Installation failed").with_details(e))?
+                tokio::task::spawn_blocking(move || install_managed(package, &file, &target, &file_name, &version))
+                    .await
+                    .map_err(|e| AppError::update("Installation failed").with_details(e))?
             }
             package => {
                 if process::run_installer(&dest, package.installer_args(update), Duration::from_secs(20 * 60)).await? {
-                    Ok(())
+                    Ok(None)
                 } else {
                     Err(AppError::update(format!("The {} installer failed or was cancelled", d.display_name)))
                 }
@@ -264,9 +276,15 @@ pub async fn install(
     if !evaluate(&inst, d, &channel, Some(&release)).can_install {
         return Err(AppError::update("No installable update for this installation"));
     }
-    fetch_and_apply(client, paths, sink, d, &release, &inst.id, true).await?;
+    let exe = match fetch_and_apply(client, paths, sink, d, &release, &inst.id, true).await? {
+        Some(exe) => {
+            products::set_executable(db, &inst.id, &exe.display().to_string()).await?;
+            exe
+        }
+        None => PathBuf::from(&inst.executable_path),
+    };
 
-    let new_version = integrations::detect_version(d, Path::new(&inst.executable_path)).await;
+    let new_version = integrations::detect_version(d, &exe).await;
     if let Some(v) = &new_version {
         products::set_version(db, &inst.id, v.as_str()).await?;
     }
@@ -329,5 +347,28 @@ mod tests {
 
         let data = integrations::descriptor("datacraft").unwrap();
         assert!(!evaluate(&inst(Some("1.0.0"), "detected"), data, "stable", Some(&release("2.0.0", true))).can_install);
+    }
+}
+
+#[cfg(test)]
+mod managed_tests {
+    use super::*;
+
+    #[test]
+    fn appimage_update_reports_the_renamed_program() {
+        let download = tempfile::tempdir().unwrap();
+        let file = download.path().join("OpenIDEA_0.1.58_amd64.AppImage");
+        std::fs::write(&file, "new").unwrap();
+        let apps = tempfile::tempdir().unwrap();
+        let target = apps.path().join("OpenIDEA");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("OpenIDEA_0.1.57_amd64.AppImage"), "old").unwrap();
+
+        let program = install_managed(Package::AppImage, &file, &target, "OpenIDEA_0.1.58_amd64.AppImage", "0.1.58").unwrap();
+
+        let expected = dunce::canonicalize(target.join("OpenIDEA_0.1.58_amd64.AppImage")).unwrap();
+        assert_eq!(program, Some(expected));
+        assert!(!target.join("OpenIDEA_0.1.57_amd64.AppImage").exists());
+        assert_eq!(std::fs::read_to_string(target.join(crate::integrations::VERSION_MARKER)).unwrap(), "0.1.58");
     }
 }
