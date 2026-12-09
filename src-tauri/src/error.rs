@@ -17,18 +17,22 @@ pub enum ErrorCode {
     UpdateError,
 }
 
-/// Error returned to the frontend: `message` is user-facing,
-/// `details` is diagnostic and only exposed in debug builds.
+/// Error returned to the frontend: `message` is user-facing. `details` is diagnostic: always kept
+/// for the log, sent to the UI only in debug builds.
 #[derive(Debug, thiserror::Error, Serialize)]
 #[error("{code:?}: {message}")]
 pub struct AppError {
     pub code: ErrorCode,
     pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "hide_details")]
     pub details: Option<String>,
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+fn hide_details(details: &Option<String>) -> bool {
+    details.is_none() || !cfg!(debug_assertions)
+}
 
 impl AppError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
@@ -36,11 +40,7 @@ impl AppError {
     }
 
     pub fn with_details(mut self, details: impl ToString) -> Self {
-        let details = details.to_string();
-        tracing::debug!(code = ?self.code, %details, "error details");
-        if cfg!(debug_assertions) {
-            self.details = Some(details);
-        }
+        self.details = Some(details.to_string());
         self
     }
 
@@ -119,6 +119,14 @@ impl From<std::io::Error> for AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_details_for_the_log() {
+        let e = AppError::process("Could not start setup.exe").with_details("os error 740");
+        assert_eq!(e.details.as_deref(), Some("os error 740"));
+        let json = serde_json::to_value(&e).unwrap();
+        assert_eq!(json.get("details").is_some(), cfg!(debug_assertions));
+    }
 
     #[test]
     fn serializes_code_in_screaming_snake_case() {

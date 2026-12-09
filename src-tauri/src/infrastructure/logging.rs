@@ -20,5 +20,23 @@ pub fn init(log_dir: &Path) -> WorkerGuard {
         .with(fmt::layer().with_writer(writer).with_ansi(false))
         .with(fmt::layer().with_writer(std::io::stderr))
         .try_init();
+    log_panics();
     guard
+}
+
+/// Panics in background tasks and blocking jobs otherwise only reach stderr, which a tray app
+/// does not have: write them to the log too.
+fn log_panics() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let location = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        tracing::error!(%location, %message, "panic");
+        previous(info);
+    }));
 }

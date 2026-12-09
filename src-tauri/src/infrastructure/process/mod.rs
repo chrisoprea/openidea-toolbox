@@ -98,6 +98,25 @@ pub async fn wait_status(
     }
 }
 
+/// Runs an installer and waits; `true` on exit code 0. Through the shell on Windows, for UAC.
+pub async fn run_installer(exe: &Path, args: &[&str], timeout: Duration) -> AppResult<bool> {
+    #[cfg(windows)]
+    {
+        let exe = exe.to_path_buf();
+        let params = crate::infrastructure::windows::quote_args(&args.iter().map(std::ffi::OsString::from).collect::<Vec<_>>());
+        let name = file_name(&exe);
+        let code = tokio::task::spawn_blocking(move || crate::infrastructure::windows::shell_execute_wait(&exe, &params, timeout))
+            .await
+            .map_err(|e| AppError::process(format!("Could not start {name}")).with_details(e))?
+            .map_err(|e| AppError::process(format!("Could not start {name}: {e}")))?;
+        Ok(code == 0)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(wait_status(exe, args, None, timeout).await?.success())
+    }
+}
+
 /// Combined stdout + stderr as lossy UTF-8 (some tools, e.g. `java -version`, print to stderr).
 pub fn output_text(out: &Output) -> String {
     let mut s = String::from_utf8_lossy(&out.stdout).into_owned();

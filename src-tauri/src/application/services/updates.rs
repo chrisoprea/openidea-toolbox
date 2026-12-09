@@ -215,8 +215,7 @@ async fn fetch_and_apply(
                 .map_err(|e| AppError::update("Installation failed").with_details(e))?
             }
             package => {
-                let status = process::wait_status(&dest, package.installer_args(update), None, Duration::from_secs(20 * 60)).await?;
-                if status.success() {
+                if process::run_installer(&dest, package.installer_args(update), Duration::from_secs(20 * 60)).await? {
                     Ok(())
                 } else {
                     Err(AppError::update(format!("The {} installer failed or was cancelled", d.display_name)))
