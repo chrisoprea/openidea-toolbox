@@ -57,6 +57,13 @@ pub fn selected_program(path: &Path) -> Result<PathBuf, &'static str> {
     Ok(path)
 }
 
+/// Whether the modifier of the system's own shortcuts is held: the Windows key. Shell overlays
+/// such as the input-language switcher (Win+Space) take the focus while it is down and give it
+/// back when it is released. No other platform's switcher takes the focus.
+pub fn system_shortcut_key_down() -> bool {
+    super::windows::win_key_down()
+}
+
 /// Architecture name as the UI shows it (`x64`, `arm64`).
 pub fn arch() -> &'static str {
     match std::env::consts::ARCH {
