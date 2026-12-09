@@ -91,9 +91,12 @@ jobs:
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with: { name: release-notes }
-      - name: Release notes for a rebuild
+      - name: Release notes
+        id: notes
         shell: bash
-        run: touch release-notes.md
+        run: |
+          touch release-notes.md
+          { echo 'body<<NOTES_EOF'; cat release-notes.md; echo; echo 'NOTES_EOF'; } >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: '${{ matrix.target }}' }
       - uses: Swatinem/rust-cache@v2
@@ -146,7 +149,7 @@ jobs:
           projectPath: src-tauri
           tagName: ${{ needs.plan.outputs.tag }}
           releaseName: OpenIDEA Toolbox v__VERSION__
-          releaseBodyPath: release-notes.md
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
