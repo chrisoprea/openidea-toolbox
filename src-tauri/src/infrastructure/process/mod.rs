@@ -37,6 +37,12 @@ fn command(exe: &Path, args: &[impl AsRef<OsStr>], cwd: Option<&Path>, console: 
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
+    for (name, value) in crate::infrastructure::platform::child_env() {
+        match value {
+            Some(v) => cmd.env(name, v),
+            None => cmd.env_remove(name),
+        };
+    }
     #[cfg(windows)]
     {
         use flags::*;
