@@ -5,6 +5,11 @@ updates:
     schedule: { interval: weekly }
     groups:
       actions: { patterns: ["*"] }
+    ignore:
+      # v1 writes API asset URLs into latest.json; installed Toolboxes download them without the
+      # Accept header the API needs and get 403.
+      - dependency-name: tauri-apps/tauri-action
+        update-types: [version-update:semver-major]
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
