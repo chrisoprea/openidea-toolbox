@@ -8,11 +8,18 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # 26 needs Node 26; CI and releases run on Node 24.
+      - dependency-name: semantic-release
+        update-types: [version-update:semver-major]
     groups:
       # Minor and patch updates in one PR; majors one by one, they may need code changes.
       minor: { update-types: [minor, patch] }
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule: { interval: weekly }
+    ignore:
+      # Must match the `windows` crate that Tauri pulls in; it moves together with Tauri.
+      - dependency-name: windows-core
     groups:
       minor: { update-types: [minor, patch] }
