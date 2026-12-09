@@ -62,6 +62,7 @@ exception: update those with your package manager.
 
 On GNOME, the tray icon needs the
 [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
+Without it, open the Toolbox from the app menu: on Linux it shows its popup whenever you start it.
 
 ## Build from source
 

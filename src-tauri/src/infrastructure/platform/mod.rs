@@ -76,6 +76,16 @@ fn self_update_supported_with(running_as_appimage: bool) -> bool {
     !cfg!(all(unix, not(target_os = "macos"))) || running_as_appimage
 }
 
+/// Passed by the login item, so a start at login stays in the tray.
+pub const AUTOSTART_ARG: &str = "--autostart";
+
+/// Whether the popup opens when the Toolbox starts (`args`: its command line). On Linux the tray
+/// icon may not exist at all (GNOME without the AppIndicator extension), so a start by hand
+/// shows the popup; a start at login stays hidden. Windows and macOS always have the tray.
+pub fn opens_popup_at_start(args: impl IntoIterator<Item = OsString>) -> bool {
+    cfg!(all(unix, not(target_os = "macos"))) && !args.into_iter().any(|a| a == AUTOSTART_ARG)
+}
+
 /// The folder that holds an installation: the `.app` bundle on macOS, else the executable's folder.
 pub fn install_root(exe: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
@@ -341,6 +351,14 @@ mod tests {
     fn self_update_needs_an_appimage_only_on_linux() {
         assert!(self_update_supported_with(true));
         assert_eq!(self_update_supported_with(false), !cfg!(all(unix, not(target_os = "macos"))));
+    }
+
+    #[test]
+    fn popup_opens_at_start_by_hand_on_linux_only() {
+        let by_hand = || ["/usr/bin/openidea-toolbox"].map(OsString::from);
+        let at_login = || ["/usr/bin/openidea-toolbox", AUTOSTART_ARG].map(OsString::from);
+        assert_eq!(opens_popup_at_start(by_hand()), cfg!(all(unix, not(target_os = "macos"))));
+        assert!(!opens_popup_at_start(at_login()));
     }
 
     fn env(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
