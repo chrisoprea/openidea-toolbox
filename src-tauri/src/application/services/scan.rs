@@ -145,16 +145,15 @@ async fn flush(db: &SqlitePool, batch: &mut Vec<(PathBuf, Vec<&'static str>, Opt
 /// Limited to projects under `roots` when given. Returns the number of missing projects.
 pub async fn refresh_missing(db: &SqlitePool, roots: Option<&[PathBuf]>) -> AppResult<u64> {
     let all = projects::all_paths(db).await?;
-    let prefixes: Option<Vec<String>> = roots.map(|r| r.iter().map(|p| p.to_string_lossy().to_lowercase()).collect());
+    let key = |p: &str| PathBuf::from(crate::infrastructure::platform::path_key(p));
+    let prefixes: Option<Vec<PathBuf>> = roots.map(|r| r.iter().map(|p| key(&p.to_string_lossy())).collect());
     let checked = tokio::task::spawn_blocking(move || {
         all.into_iter()
             // Touching `\\wsl.localhost` boots the distro; WSL projects are checked when opened.
             .filter(|(_, path, _)| crate::shared::wsl::distro(path).is_none() && !crate::shared::remote::is_remote(path))
             .filter(|(_, path, _)| {
-                prefixes.as_ref().map_or(true, |ps| {
-                    let lower = path.to_lowercase();
-                    ps.iter().any(|p| lower.starts_with(p.as_str()))
-                })
+                // Whole components: a root `/code` does not hold `/code2`.
+                prefixes.as_ref().map_or(true, |ps| ps.iter().any(|p| key(path).starts_with(p)))
             })
             .map(|(id, path, was)| (id, was, !std::path::Path::new(&path).is_dir()))
             .collect::<Vec<_>>()
@@ -203,6 +202,9 @@ mod tests {
         assert_eq!(projects::list(&db, &ProjectQuery::default()).await.unwrap().total, 2);
 
         std::fs::remove_dir_all(dir.path().join("api")).unwrap();
+        // `<root>/ap` is a prefix of `<root>/api` as text, not as a path.
+        assert_eq!(refresh_missing(&db, Some(&[root.join("ap")])).await.unwrap(), 0);
+        assert_eq!(refresh_missing(&db, Some(&[root.clone()])).await.unwrap(), 1);
         assert_eq!(refresh_missing(&db, None).await.unwrap(), 1);
         let page = projects::list(&db, &ProjectQuery::default()).await.unwrap();
         assert!(page.items.iter().any(|p| p.name == "api" && p.missing), "project row kept, flagged missing");

@@ -123,7 +123,10 @@ pub async fn default_for(db: &SqlitePool, product_key: &str) -> AppResult<Option
 
 pub async fn find_by_executable(db: &SqlitePool, exe: &str) -> AppResult<Option<InstallationDto>> {
     let row: Option<Row> =
-        sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE i.executable_path = ? COLLATE NOCASE"))).bind(exe).fetch_optional(db).await?;
+        sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE i.executable_path = ? COLLATE {}", super::path_collation())))
+            .bind(exe)
+            .fetch_optional(db)
+            .await?;
     Ok(row.map(Into::into))
 }
 
@@ -325,7 +328,7 @@ mod tests {
         assert!(new_a && a.is_default && !b.is_default);
 
         rename(&db, &a.id, "Main").await.unwrap();
-        let (again, is_new) = upsert(&db, &new(r"c:\A\OPENIDEA.exe", "detected")).await.unwrap();
+        let (again, is_new) = upsert(&db, &new(r"C:\a\openidea.exe", "detected")).await.unwrap();
         assert!(!is_new);
         assert_eq!(again.display_name, "Main");
 
@@ -336,6 +339,17 @@ mod tests {
         remove(&db, &b.id).await.unwrap();
         assert!(get(&db, &a.id).await.unwrap().is_default, "default moves to remaining installation");
         assert!(set_launch_args(&db, &a.id, &["--x".into(), " ".into()]).await.unwrap().launch_args == vec!["--x"]);
+    }
+
+    #[tokio::test]
+    async fn executables_differing_in_case_are_one_installation_only_where_case_is_ignored() {
+        let db = connect_memory().await.unwrap();
+        sync_product(&db, "openidea", "OpenIDEA", "IDE", &["launch"]).await.unwrap();
+        let (a, _) = upsert(&db, &new("/opt/OpenIDEA/openidea", "detected")).await.unwrap();
+        let (b, is_new) = upsert(&db, &new("/opt/openidea/openidea", "detected")).await.unwrap();
+        let sensitive = crate::infrastructure::platform::paths_case_sensitive();
+        assert_eq!((is_new, a.id != b.id), (sensitive, sensitive));
+        assert_eq!(list(&db, Some("openidea")).await.unwrap().len(), if sensitive { 2 } else { 1 });
     }
 
     #[tokio::test]

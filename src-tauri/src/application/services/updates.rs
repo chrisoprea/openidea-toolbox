@@ -22,7 +22,7 @@ use crate::{
             download,
             releases::{self, Asset, GitHubReleases, Release},
         },
-        process,
+        platform, process,
     },
     integrations::{self, Package, ProductDescriptor, ReleaseSource, Verify},
     persistence::{products, settings, updates},
@@ -50,14 +50,9 @@ fn base_status(inst: &InstallationDto, channel: &str) -> UpdateStatusDto {
 /// installer-based products can always be updated in place.
 fn replaceable(d: &ProductDescriptor, inst: &InstallationDto) -> bool {
     match d.installer().map(|i| i.package) {
-        Some(p) if p.is_managed() => d.managed_dir().is_some_and(|m| {
-            let (a, b) = (Path::new(&inst.installation_path).to_string_lossy().into_owned(), m.to_string_lossy().into_owned());
-            if cfg!(target_os = "linux") {
-                a == b
-            } else {
-                a.eq_ignore_ascii_case(&b)
-            }
-        }),
+        Some(p) if p.is_managed() => {
+            d.managed_dir().is_some_and(|m| platform::path_key(&inst.installation_path) == platform::path_key(&m.to_string_lossy()))
+        }
         _ => true,
     }
 }

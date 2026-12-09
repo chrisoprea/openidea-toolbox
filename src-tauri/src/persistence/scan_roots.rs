@@ -1,6 +1,6 @@
 //! User-configured scan roots.
 
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     application::dto::ScanRootDto,
@@ -27,8 +27,8 @@ pub async fn list(db: &SqlitePool) -> AppResult<Vec<ScanRootDto>> {
 }
 
 pub async fn add(db: &SqlitePool, path: &str) -> AppResult<ScanRootDto> {
-    let exists: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM scan_roots WHERE path = ? COLLATE NOCASE").bind(path).fetch_optional(db).await?;
+    let sql = format!("SELECT id FROM scan_roots WHERE path = ? COLLATE {}", super::path_collation());
+    let exists: Option<(String,)> = sqlx::query_as(AssertSqlSafe(sql)).bind(path).fetch_optional(db).await?;
     if exists.is_some() {
         return Err(AppError::validation("Scan root already exists"));
     }
@@ -61,10 +61,16 @@ mod tests {
     #[tokio::test]
     async fn add_rejects_duplicates_and_toggles() {
         let db = connect_memory().await.unwrap();
-        let r = add(&db, r"D:\Work").await.unwrap();
-        assert!(add(&db, r"d:\work").await.is_err());
+        let r = add(&db, "/home/me/Work").await.unwrap();
+        assert!(add(&db, "/home/me/Work").await.is_err());
+        // Another folder where case matters, the same one elsewhere.
+        let lower = add(&db, "/home/me/work").await;
+        assert_eq!(lower.is_ok(), crate::infrastructure::platform::paths_case_sensitive());
         assert!(!set_enabled(&db, &r.id, false).await.unwrap().enabled);
         remove(&db, &r.id).await.unwrap();
+        if let Ok(other) = lower {
+            remove(&db, &other.id).await.unwrap();
+        }
         assert!(list(&db).await.unwrap().is_empty());
     }
 }

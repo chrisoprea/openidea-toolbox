@@ -9,6 +9,7 @@ use std::{
 use walkdir::WalkDir;
 
 use super::detector;
+use crate::infrastructure::platform;
 
 #[derive(Debug, Clone)]
 pub struct ScanOptions {
@@ -44,24 +45,25 @@ pub struct WalkStats {
 /// Names that are never scanned regardless of settings.
 const ALWAYS_SKIPPED: &[&str] = &["$recycle.bin", "system volume information", "windowsapps", "$windows.~bt"];
 
-/// System folders never scanned (lowercase; compared against the lowercased path).
-fn system_roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(|p| PathBuf::from(p.to_string_lossy().to_lowercase()))
-        .collect();
+/// System folders never scanned, as `path_key`s.
+fn system_roots() -> Vec<String> {
+    let mut roots: Vec<PathBuf> =
+        ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
     if cfg!(unix) {
+        let mac = cfg!(target_os = "macos");
         let fixed = ["/proc", "/sys", "/dev", "/run", "/tmp", "/var", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/boot", "/snap"];
-        let mac = ["/system", "/library", "/private", "/applications", "/cores"];
-        roots.extend(fixed.iter().chain(if cfg!(target_os = "macos") { &mac[..] } else { &[] }).map(PathBuf::from));
+        let mac_fixed = ["/System", "/Library", "/private", "/Applications", "/cores"];
+        roots.extend(fixed.iter().chain(if mac { &mac_fixed[..] } else { &[] }).map(PathBuf::from));
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            for d in [".cache", ".local/share/Trash", ".Trash", "Library", ".cargo/registry", ".rustup", ".npm"] {
-                roots.push(PathBuf::from(home.join(d).to_string_lossy().to_lowercase()));
+            let mac_home = ["Library", ".Trash"];
+            for d in
+                [".cache", ".local/share/Trash", ".cargo/registry", ".rustup", ".npm"].iter().chain(if mac { &mac_home[..] } else { &[] })
+            {
+                roots.push(home.join(d));
             }
         }
     }
-    roots
+    roots.iter().map(|p| platform::path_key(&p.to_string_lossy())).collect()
 }
 
 pub fn walk(
@@ -85,8 +87,7 @@ pub fn walk(
         if excluded.contains(&name) || ALWAYS_SKIPPED.contains(&name.as_str()) {
             return false;
         }
-        let lower = PathBuf::from(e.path().to_string_lossy().to_lowercase());
-        !system.contains(&lower)
+        !system.contains(&platform::path_key(&e.path().to_string_lossy()))
     });
 
     while let Some(entry) = it.next() {
@@ -118,6 +119,17 @@ pub fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_folders_follow_the_platform() {
+        let roots = system_roots();
+        assert!(roots.contains(&platform::path_key("/proc")) || cfg!(windows));
+        if cfg!(all(unix, not(target_os = "macos"))) {
+            // A folder that is only special on macOS, and another spelling of a system folder.
+            assert!(!roots.iter().any(|r| r.ends_with("/Library")));
+            assert!(!roots.contains(&"/PROC".to_string()));
+        }
+    }
 
     fn tree() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();

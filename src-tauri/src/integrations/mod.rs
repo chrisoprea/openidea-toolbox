@@ -223,18 +223,8 @@ pub fn find_executables(d: &ProductDescriptor, entries: &[windows::UninstallEntr
         .filter_map(program_of)
         .filter(|p| p.is_file())
         .filter_map(|p| dunce::canonicalize(&p).ok())
-        .filter(|p| seen.insert(path_identity(p)))
+        .filter(|p| seen.insert(platform::path_key(&p.to_string_lossy())))
         .collect()
-}
-
-/// Comparable form of a path: case-insensitive where the filesystem usually is.
-fn path_identity(p: &Path) -> String {
-    let s = p.to_string_lossy();
-    if Os::CURRENT == Os::Linux {
-        s.into_owned()
-    } else {
-        s.to_lowercase()
-    }
 }
 
 /// Written next to portable builds installed by the Toolbox, holding the release version.

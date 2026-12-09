@@ -76,6 +76,21 @@ fn self_update_supported_with(running_as_appimage: bool) -> bool {
     !cfg!(all(unix, not(target_os = "macos"))) || running_as_appimage
 }
 
+/// Whether paths differing only in case name different files: on Linux. Windows and macOS
+/// filesystems ignore case by default.
+pub fn paths_case_sensitive() -> bool {
+    cfg!(all(unix, not(target_os = "macos")))
+}
+
+/// A path in the form it is compared in: as is where case matters, lowercase elsewhere.
+pub fn path_key(path: &str) -> String {
+    if paths_case_sensitive() {
+        path.to_string()
+    } else {
+        path.to_lowercase()
+    }
+}
+
 /// Passed by the login item, so a start at login stays in the tray.
 pub const AUTOSTART_ARG: &str = "--autostart";
 
@@ -351,6 +366,12 @@ mod tests {
     fn self_update_needs_an_appimage_only_on_linux() {
         assert!(self_update_supported_with(true));
         assert_eq!(self_update_supported_with(false), !cfg!(all(unix, not(target_os = "macos"))));
+    }
+
+    #[test]
+    fn compares_paths_with_case_only_where_it_matters() {
+        assert_eq!(path_key("/home/Me/Code") == path_key("/home/me/code"), !paths_case_sensitive());
+        assert_eq!(paths_case_sensitive(), cfg!(all(unix, not(target_os = "macos"))));
     }
 
     #[test]
