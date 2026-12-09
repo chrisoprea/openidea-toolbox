@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { FolderPlus, Radar, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import Switch from '@/components/ui/Switch.vue'
 import { useTheme } from '@/composables/useTheme'
 import { pickFolder } from '@/lib/dialogs'
@@ -22,6 +24,17 @@ const draft = ref<SettingsDto | null>(null)
 const roots = ref<ScanRootDto[]>([])
 const storage = ref<StorageInfo | null>(null)
 const newExclusion = ref('')
+const { t } = useI18n()
+
+const themes = computed(() => (['system', 'light', 'dark'] as const).map((value) => ({ value, label: t(`settings.themes.${value}`) })))
+const channels = [
+  { value: 'stable' as const, label: 'Stable' },
+  { value: 'nightly' as const, label: 'Nightly' },
+]
+const projectProducts = computed(() =>
+  products.products
+    .filter((p) => p.capabilities.includes('project_association'))
+    .map((p) => ({ value: p.productKey, label: p.displayName })))
 
 watch(() => store.settings, (s) => (draft.value = s ? cloneJson(s) : null), { immediate: true })
 watch(() => draft.value?.general.theme, (t) => t && (theme.value = t))
@@ -77,16 +90,12 @@ onMounted(async () => {
 
       <h3 class="group-label">{{ $t('settings.general') }}</h3>
       <div class="panel group-list">
-        <label class="set-row"><span class="flex-1">{{ $t('settings.theme') }}</span>
-          <select v-model="draft.general.theme" class="field">
-            <option value="system">{{ $t('settings.themes.system') }}</option>
-            <option value="light">{{ $t('settings.themes.light') }}</option>
-            <option value="dark">{{ $t('settings.themes.dark') }}</option>
-          </select>
-        </label>
-        <label class="set-row"><span class="flex-1">{{ $t('settings.language') }}</span>
-          <select v-model="draft.general.language" class="field"><option value="en">English</option></select>
-        </label>
+        <div class="set-row"><span class="flex-1">{{ $t('settings.theme') }}</span>
+          <Select v-model="draft.general.theme" :label="$t('settings.theme')" :options="themes" />
+        </div>
+        <div class="set-row"><span class="flex-1">{{ $t('settings.language') }}</span>
+          <Select v-model="draft.general.language" :label="$t('settings.language')" :options="[{ value: 'en', label: 'English' }]" />
+        </div>
         <div class="set-row"><span class="flex-1">{{ $t(`settings.launchAtStartup.${platform}`) }}</span><Switch v-model="draft.general.launchAtStartup" /></div>
         <div class="set-row"><span class="flex-1">{{ $t('settings.minimizeToTray') }}</span><Switch v-model="draft.general.minimizeToTray" /></div>
         <div class="set-row"><span class="flex-1">{{ $t('settings.notifications') }}</span><Switch v-model="draft.general.notifications" /></div>
@@ -129,11 +138,9 @@ onMounted(async () => {
 
       <h3 class="group-label">{{ $t('settings.ide') }}</h3>
       <div class="panel group-list">
-        <label class="set-row"><span class="flex-1">{{ $t('settings.defaultProduct') }}</span>
-          <select v-model="draft.ide.defaultProductKey" class="field">
-            <option v-for="p in products.products.filter((x) => x.capabilities.includes('project_association'))" :key="p.productKey" :value="p.productKey">{{ p.displayName }}</option>
-          </select>
-        </label>
+        <div class="set-row"><span class="flex-1">{{ $t('settings.defaultProduct') }}</span>
+          <Select v-model="draft.ide.defaultProductKey" :label="$t('settings.defaultProduct')" :options="projectProducts" />
+        </div>
       </div>
       <p class="group-foot">{{ $t('settings.ideHint') }}</p>
 
@@ -143,9 +150,9 @@ onMounted(async () => {
         <label class="set-row" :class="!draft.updates.autoCheck && 'opacity-45'"><span class="flex-1">{{ $t('settings.checkInterval') }}</span>
           <input v-model.number="draft.updates.checkIntervalHours" type="number" min="1" class="field w-16 text-right" :disabled="!draft.updates.autoCheck" />
         </label>
-        <label class="set-row"><span class="flex-1">{{ $t('settings.channel') }}</span>
-          <select v-model="draft.updates.channel" class="field"><option value="stable">Stable</option><option value="nightly">Nightly</option></select>
-        </label>
+        <div class="set-row"><span class="flex-1">{{ $t('settings.channel') }}</span>
+          <Select v-model="draft.updates.channel" :label="$t('settings.channel')" :options="channels" />
+        </div>
         <div class="set-row"><span class="flex-1">{{ $t('settings.notifyUpdates') }}</span><Switch v-model="draft.updates.notify" /></div>
       </div>
 
