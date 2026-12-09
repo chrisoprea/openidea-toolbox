@@ -48,7 +48,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.55"
+winreg = "0.56"
 # Same versions as wry, for WebView2 memory hints when the popup is hidden.
 webview2-com = "0.39"
 windows-core = "0.62"
