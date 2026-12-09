@@ -548,9 +548,11 @@ fn validate_executable(os: Os, exe: &str) -> Result<(), String> {
 }
 
 /// Whether `name` (a file name) is what `pattern` (an `executables` entry) describes. Names are
-/// case-insensitive where the filesystem usually is.
+/// case-insensitive where the filesystem usually is; `*` patterns everywhere, since downloaded
+/// files get renamed (AppImage managers lowercase them).
 pub fn executable_matches(pattern: &str, name: &str) -> bool {
-    let fold = |s: &str| if Os::CURRENT == Os::Linux { s.to_string() } else { s.to_lowercase() };
+    let insensitive = Os::CURRENT != Os::Linux || pattern.contains('*');
+    let fold = |s: &str| if insensitive { s.to_lowercase() } else { s.to_string() };
     let (pattern, name) = (fold(pattern), fold(name));
     match pattern.split_once('*') {
         Some((prefix, suffix)) => name.len() >= prefix.len() + suffix.len() && name.starts_with(prefix) && name.ends_with(suffix),
@@ -766,7 +768,9 @@ mod tests {
     fn matches_executable_patterns() {
         assert!(executable_matches("OpenIDEA*.AppImage", "OpenIDEA_0.1.58_amd64.AppImage"));
         assert!(!executable_matches("OpenIDEA*.AppImage", "OpenIDEA.desktop"));
+        assert!(executable_matches("OpenIDEA*.AppImage", "openidea.appimage"));
         assert!(executable_matches("crabcraft", "crabcraft"));
+        assert_eq!(executable_matches("crabcraft", "CrabCraft"), Os::CURRENT != Os::Linux);
         assert_eq!(executable_matches("CrabCraft.exe", "crabcraft.EXE"), Os::CURRENT != Os::Linux);
     }
 }

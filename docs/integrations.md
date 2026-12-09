@@ -56,7 +56,7 @@ Editors that understand JSON Schema autocomplete and validate the manifest throu
     },
     "linux": {
       "discovery": {
-        "executables": ["crabcraft"],       // one * allowed: "OpenIDEA*.AppImage"
+        "executables": ["crabcraft"],       // one * allowed, matched ignoring case: "OpenIDEA*.AppImage"
         "desktopIds": ["crabcraft"],        // crabcraft.desktop in the XDG data dirs → its Exec
         "knownDirs": ["%HOME%/.local/bin", "/opt/CrabCraft"]
       },
@@ -78,7 +78,7 @@ Editors that understand JSON Schema autocomplete and validate the manifest throu
 | OS | Sources |
 |---|---|
 | Windows | Uninstall registry (`registryNames`, `registryKeys`), `knownDirs`, `cliWrappers`, PATH |
-| Linux | Desktop entries (`desktopIds`: user, system and Flatpak export dirs), `knownDirs`, PATH |
+| Linux | Desktop entries (`desktopIds`, and any entry whose program matches `executables`: user, system and Flatpak export dirs), `knownDirs`, `~/Applications` and `~/AppImages`, PATH |
 | macOS | `.app` bundles in `/Applications` and `~/Applications` by name or `bundleIds`, `knownDirs`, a command on PATH linking into the bundle |
 
 On macOS the installation's executable is the bundle's `Contents/MacOS/<CFBundleExecutable>`, so
