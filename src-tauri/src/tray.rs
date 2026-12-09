@@ -222,6 +222,10 @@ impl Bounds {
     fn center(&self) -> (f64, f64) {
         (self.x + self.width / 2.0, self.y + self.height / 2.0)
     }
+
+    fn contains(&self, (x, y): (f64, f64)) -> bool {
+        x > self.x && x < self.x + self.width && y > self.y && y < self.y + self.height
+    }
 }
 
 fn remember_tray_rect(event: &TrayIconEvent) {
@@ -241,12 +245,13 @@ fn remember_tray_rect(event: &TrayIconEvent) {
 
 /// Where the popup goes: against the work-area edge nearest the tray icon, centred on the icon
 /// horizontally and kept inside the work area. Without an icon position it takes the corner where
-/// the platform's tray usually is: top-right when `prefer_top`, bottom-right otherwise.
+/// the platform's tray usually is: top-right when `prefer_top`, bottom-right otherwise. So does an
+/// icon inside the work area: it is in a flyout that closes, not on a panel.
 fn place(area: Bounds, tray: Option<Bounds>, size: (f64, f64), margin: f64, prefer_top: bool) -> (f64, f64) {
     let (w, h) = size;
     let (min_x, max_x) = (area.x + margin, (area.x + area.width - w - margin).max(area.x + margin));
     let (min_y, max_y) = (area.y + margin, (area.y + area.height - h - margin).max(area.y + margin));
-    match tray {
+    match tray.filter(|t| !area.contains(t.center())) {
         Some(t) => {
             let (cx, cy) = t.center();
             let top = cy < area.y + area.height / 2.0;
@@ -272,7 +277,10 @@ fn anchor(w: &WebviewWindow) {
     // macOS: menu bar at the top. Linux: the panel side, judged by where the work area is cut.
     let prefer_top = cfg!(target_os = "macos") || (cfg!(target_os = "linux") && wa.position.y > monitor.position().y);
     let margin = if cfg!(target_os = "macos") { 6.0 } else { 12.0 } * monitor.scale_factor();
-    let (x, y) = place(area, tray, (size.width as f64, size.height as f64), margin, prefer_top);
+    // Windows: in the corner by the clock, like the system's own flyouts. The icon may also sit in
+    // the hidden icons flyout, so centring on it would put the popup mid-screen.
+    let icon = if cfg!(windows) { None } else { tray };
+    let (x, y) = place(area, icon, (size.width as f64, size.height as f64), margin, prefer_top);
     let _ = w.set_position(tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32));
 }
 
@@ -291,6 +299,12 @@ mod tests {
     use super::*;
 
     const AREA: Bounds = Bounds { x: 0.0, y: 0.0, width: 1920.0, height: 1040.0 };
+
+    #[test]
+    fn icon_in_the_hidden_icons_flyout_takes_the_corner() {
+        let icon = Bounds { x: 600.0, y: 980.0, width: 32.0, height: 32.0 };
+        assert_eq!(place(AREA, Some(icon), (420.0, 680.0), 12.0, false), (1488.0, 348.0));
+    }
 
     #[test]
     fn opens_above_a_bottom_taskbar_icon() {
