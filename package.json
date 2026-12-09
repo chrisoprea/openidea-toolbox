@@ -22,7 +22,7 @@
     "@vueuse/core": "^13",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-vue-next": "^0.500.0",
+    "lucide-vue-next": "^1.0.0",
     "markdown-it": "^15.0.3",
     "pinia": "^3",
     "reka-ui": "^2.12.0",
