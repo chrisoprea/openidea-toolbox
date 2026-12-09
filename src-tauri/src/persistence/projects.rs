@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
+use sqlx::{AssertSqlSafe, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
 use crate::{
     application::dto::{GroupDto, Page, ProjectDto, ProjectQuery, ProjectSort, ProjectUpdate},
@@ -84,7 +84,7 @@ impl From<ProjectRow> for ProjectDto {
     }
 }
 
-fn push_filters<'a>(qb: &mut QueryBuilder<'a, Sqlite>, q: &'a ProjectQuery) {
+fn push_filters(qb: &mut QueryBuilder<Sqlite>, q: &ProjectQuery) {
     qb.push(" WHERE 1 = 1");
     if let Some(search) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let pattern = format!("%{}%", search.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
@@ -139,7 +139,7 @@ pub async fn list(db: &SqlitePool, q: &ProjectQuery) -> AppResult<Page<ProjectDt
 }
 
 pub async fn get(db: &SqlitePool, id: &str) -> AppResult<ProjectDto> {
-    let row: Option<ProjectRow> = sqlx::query_as(&format!("{SELECT} WHERE p.id = ?")).bind(id).fetch_optional(db).await?;
+    let row: Option<ProjectRow> = sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE p.id = ?"))).bind(id).fetch_optional(db).await?;
     row.map(Into::into).ok_or_else(|| AppError::not_found("Project not found"))
 }
 
@@ -377,12 +377,13 @@ impl From<GroupRow> for GroupDto {
 }
 
 pub async fn groups(db: &SqlitePool) -> AppResult<Vec<GroupDto>> {
-    let rows: Vec<GroupRow> = sqlx::query_as(&format!("{GROUP_SELECT} ORDER BY g.sort_order, g.name COLLATE NOCASE")).fetch_all(db).await?;
+    let rows: Vec<GroupRow> =
+        sqlx::query_as(AssertSqlSafe(format!("{GROUP_SELECT} ORDER BY g.sort_order, g.name COLLATE NOCASE"))).fetch_all(db).await?;
     Ok(rows.into_iter().map(Into::into).collect())
 }
 
 async fn group(db: &SqlitePool, id: &str) -> AppResult<GroupDto> {
-    let row: Option<GroupRow> = sqlx::query_as(&format!("{GROUP_SELECT} WHERE g.id = ?")).bind(id).fetch_optional(db).await?;
+    let row: Option<GroupRow> = sqlx::query_as(AssertSqlSafe(format!("{GROUP_SELECT} WHERE g.id = ?"))).bind(id).fetch_optional(db).await?;
     row.map(Into::into).ok_or_else(|| AppError::not_found("Group not found"))
 }
 
