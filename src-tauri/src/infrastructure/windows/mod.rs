@@ -128,6 +128,59 @@ pub fn shell_execute(file: &std::path::Path, params: &str, cwd: Option<&std::pat
     }
 }
 
+/// [`shell_execute`] that waits for the exit code. Per-machine installers need elevation,
+/// which `CreateProcess` refuses but the shell prompts for.
+#[cfg(windows)]
+pub fn shell_execute_wait(file: &std::path::Path, params: &str, timeout: std::time::Duration) -> Result<u32, String> {
+    use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, GetLastError, WAIT_OBJECT_0},
+        System::Threading::{GetExitCodeProcess, TerminateProcess, WaitForSingleObject},
+        UI::{
+            Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
+    };
+
+    let wide = |s: &OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+    let verb = wide(OsStr::new("open"));
+    let file_w = wide(file.as_os_str());
+    let params_w = wide(OsStr::new(params));
+    // SAFETY: the buffers outlive the call; the process handle is closed below.
+    unsafe {
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file_w.as_ptr();
+        info.lpParameters = params_w.as_ptr();
+        info.nShow = SW_SHOWNORMAL;
+        if ShellExecuteExW(&mut info) == 0 {
+            return Err(match GetLastError() {
+                1223 => "Administrator permission was not granted".into(),
+                e => format!("ShellExecuteEx failed with error {e}"),
+            });
+        }
+        if info.hProcess.is_null() {
+            return Err("The installer did not start".into());
+        }
+        let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX - 1);
+        let result = if WaitForSingleObject(info.hProcess, millis) == WAIT_OBJECT_0 {
+            let mut code = 0u32;
+            if GetExitCodeProcess(info.hProcess, &mut code) != 0 {
+                Ok(code)
+            } else {
+                Err("Could not read the installer's exit code".into())
+            }
+        } else {
+            TerminateProcess(info.hProcess, 1);
+            Err("The installer did not finish in time".into())
+        };
+        CloseHandle(info.hProcess);
+        result
+    }
+}
+
 #[cfg(not(windows))]
 pub fn shell_execute(_: &std::path::Path, _: &str, _: Option<&std::path::Path>, _: bool) -> Result<(), String> {
     Err("Not supported on this platform".into())
