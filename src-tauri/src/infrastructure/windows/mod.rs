@@ -182,11 +182,6 @@ pub fn shell_execute_wait(file: &std::path::Path, params: &str, timeout: std::ti
 }
 
 #[cfg(not(windows))]
-pub fn shell_execute_wait(_: &std::path::Path, _: &str, _: std::time::Duration) -> Result<u32, String> {
-    Err("Not supported on this platform".into())
-}
-
-#[cfg(not(windows))]
 pub fn shell_execute(_: &std::path::Path, _: &str, _: Option<&std::path::Path>, _: bool) -> Result<(), String> {
     Err("Not supported on this platform".into())
 }
