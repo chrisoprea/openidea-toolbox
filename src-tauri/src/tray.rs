@@ -246,8 +246,7 @@ fn remember_tray_rect(event: &TrayIconEvent) {
 /// Where the popup goes: against the work-area edge nearest the tray icon, centred on the icon
 /// horizontally and kept inside the work area. Without an icon position it takes the corner where
 /// the platform's tray usually is: top-right when `prefer_top`, bottom-right otherwise. So does an
-/// icon inside the work area: it sits in a flyout (Windows' hidden icons) that closes, not on a
-/// panel, and a popup centred on it would float in the middle of the screen.
+/// icon inside the work area: it is in a flyout that closes, not on a panel.
 fn place(area: Bounds, tray: Option<Bounds>, size: (f64, f64), margin: f64, prefer_top: bool) -> (f64, f64) {
     let (w, h) = size;
     let (min_x, max_x) = (area.x + margin, (area.x + area.width - w - margin).max(area.x + margin));
@@ -278,7 +277,10 @@ fn anchor(w: &WebviewWindow) {
     // macOS: menu bar at the top. Linux: the panel side, judged by where the work area is cut.
     let prefer_top = cfg!(target_os = "macos") || (cfg!(target_os = "linux") && wa.position.y > monitor.position().y);
     let margin = if cfg!(target_os = "macos") { 6.0 } else { 12.0 } * monitor.scale_factor();
-    let (x, y) = place(area, tray, (size.width as f64, size.height as f64), margin, prefer_top);
+    // Windows: in the corner by the clock, like the system's own flyouts. The icon may also sit in
+    // the hidden icons flyout, so centring on it would put the popup mid-screen.
+    let icon = if cfg!(windows) { None } else { tray };
+    let (x, y) = place(area, icon, (size.width as f64, size.height as f64), margin, prefer_top);
     let _ = w.set_position(tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32));
 }
 
