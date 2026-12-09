@@ -6,6 +6,7 @@
 //! tints). Linux (AppIndicator) reports no clicks at all: every click opens the menu, whose
 //! first entry opens the popup at the panel's corner. Wayland ignores window positions.
 
+use crate::infrastructure::platform;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Mutex,
@@ -54,6 +55,47 @@ fn now_ms() -> u64 {
 /// popup then stays up briefly to show the result. Any other focus loss hides it at once.
 pub fn hold_open_for_launch() {
     GRACE_UNTIL.store(now_ms() + LAUNCH_GRACE.as_millis() as u64, Ordering::SeqCst);
+}
+
+/// Polling interval while the shortcut key is held after a focus loss.
+const SHORTCUT_POLL: Duration = Duration::from_millis(50);
+/// Time a shell overlay takes to hand the focus back once the shortcut key is released.
+const SHORTCUT_SETTLE: Duration = Duration::from_millis(300);
+
+/// Circumstances of a focus loss.
+#[derive(Debug, Clone, Copy, Default)]
+struct Blur {
+    /// The user keeps the popup open ("hide when focus is lost" off), or a native dialog owns it.
+    pinned: bool,
+    /// A system shortcut is being typed: its overlay (Win+Space) returns the focus afterwards.
+    shortcut_key_down: bool,
+    /// A launch just started, and the launched program took the focus.
+    launching: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BlurAction {
+    Stay,
+    /// Clicking elsewhere hides at once, like any tray flyout.
+    Hide,
+    /// Kept up long enough to show the launch's result, unless the popup is focused again.
+    HideAfterLaunch,
+    /// Hidden only if the focus has not come back once the shortcut key is released.
+    HideAfterShortcut,
+}
+
+impl Blur {
+    fn action(self) -> BlurAction {
+        if self.pinned {
+            BlurAction::Stay
+        } else if self.shortcut_key_down {
+            BlurAction::HideAfterShortcut
+        } else if self.launching {
+            BlurAction::HideAfterLaunch
+        } else {
+            BlurAction::Hide
+        }
+    }
 }
 
 fn hide(w: &WebviewWindow) {
@@ -124,23 +166,37 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         window.on_window_event(move |event| match event {
             WindowEvent::Focused(false) => {
                 let gen = BLUR_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-                if !HIDE_ON_BLUR.load(Ordering::SeqCst) || DIALOG_OPEN.load(Ordering::SeqCst) {
-                    return; // pinned open by the user; the tray icon or Esc hides it
-                }
-                // Clicking elsewhere hides at once, like any tray flyout.
-                if now_ms() >= GRACE_UNTIL.load(Ordering::SeqCst) {
-                    hide(&w);
-                    return;
-                }
-                // A launch took the focus: keep the popup up long enough to show its result.
-                // Cancelled if the popup regains focus in the meantime.
-                let w = w.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(BLUR_HIDE_DELAY).await;
-                    if BLUR_GEN.load(Ordering::SeqCst) == gen && !w.is_focused().unwrap_or(false) {
-                        hide(&w);
+                let blur = Blur {
+                    pinned: !HIDE_ON_BLUR.load(Ordering::SeqCst) || DIALOG_OPEN.load(Ordering::SeqCst),
+                    shortcut_key_down: platform::system_shortcut_key_down(),
+                    launching: now_ms() < GRACE_UNTIL.load(Ordering::SeqCst),
+                };
+                let still_blurred = move |w: &WebviewWindow| BLUR_GEN.load(Ordering::SeqCst) == gen && !w.is_focused().unwrap_or(false);
+                match blur.action() {
+                    BlurAction::Stay => {}
+                    BlurAction::Hide => hide(&w),
+                    BlurAction::HideAfterLaunch => {
+                        let w = w.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(BLUR_HIDE_DELAY).await;
+                            if still_blurred(&w) {
+                                hide(&w);
+                            }
+                        });
                     }
-                });
+                    BlurAction::HideAfterShortcut => {
+                        let w = w.clone();
+                        tauri::async_runtime::spawn(async move {
+                            while platform::system_shortcut_key_down() && BLUR_GEN.load(Ordering::SeqCst) == gen {
+                                tokio::time::sleep(SHORTCUT_POLL).await;
+                            }
+                            tokio::time::sleep(SHORTCUT_SETTLE).await;
+                            if still_blurred(&w) {
+                                hide(&w);
+                            }
+                        });
+                    }
+                }
             }
             WindowEvent::Focused(true) => {
                 BLUR_GEN.fetch_add(1, Ordering::SeqCst);
@@ -318,6 +374,20 @@ mod tests {
         let icon = Bounds { x: 1900.0, y: 0.0, width: 22.0, height: 22.0 };
         // Centred on the icon would overflow the right edge: clamped inside the margin.
         assert_eq!(place(area, Some(icon), (420.0, 680.0), 6.0, true), (1494.0, 31.0));
+    }
+
+    #[test]
+    fn focus_loss_hides_at_once_unless_something_explains_it() {
+        assert_eq!(Blur::default().action(), BlurAction::Hide);
+        assert_eq!(Blur { launching: true, ..Blur::default() }.action(), BlurAction::HideAfterLaunch);
+        assert_eq!(Blur { pinned: true, shortcut_key_down: true, ..Blur::default() }.action(), BlurAction::Stay);
+    }
+
+    #[test]
+    fn language_switch_shortcut_waits_for_the_focus_to_come_back() {
+        let blur = Blur { shortcut_key_down: true, ..Blur::default() };
+        assert_eq!(blur.action(), BlurAction::HideAfterShortcut);
+        assert_eq!(Blur { launching: true, ..blur }.action(), BlurAction::HideAfterShortcut);
     }
 
     #[test]

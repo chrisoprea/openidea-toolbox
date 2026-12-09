@@ -97,6 +97,20 @@ pub fn file_version(_path: &std::path::Path) -> Option<String> {
     None
 }
 
+/// Whether either Windows key is held down right now.
+#[cfg(windows)]
+pub fn win_key_down() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN};
+    // The high bit (a negative result) means "down". SAFETY: reads the key state; no pointers.
+    let down = |vk: u16| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
+    down(VK_LWIN) || down(VK_RWIN)
+}
+
+#[cfg(not(windows))]
+pub fn win_key_down() -> bool {
+    false
+}
+
 /// Starts a program through the shell, so Windows shows the UAC prompt when the program
 /// (or the `runas` verb) needs elevation. `params` is a full command-line tail.
 #[cfg(windows)]
