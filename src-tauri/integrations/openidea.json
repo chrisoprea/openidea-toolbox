@@ -1,0 +1,82 @@
+{
+  "$schema": "../../docs/integration.schema.json",
+  "key": "openidea",
+  "displayName": "OpenIDEA",
+  "description": "The IDE you know, rebuilt in Rust.",
+  "homepage": "https://github.com/l0ng-ai/openidea",
+  "version": { "args": ["--cli", "--version"] },
+  "launch": { "project": ["--cli", "{args}", "{project}"], "waitForExit": true },
+  "releases": {
+    "tauriManifest": {
+      "stable": "https://github.com/l0ng-ai/openidea/releases/latest/download/latest.json",
+      "nightly": "https://github.com/l0ng-ai/openidea/releases/download/nightly/latest.json",
+      "stablePage": "https://github.com/l0ng-ai/openidea/releases/latest",
+      "nightlyPage": "https://github.com/l0ng-ai/openidea/releases/tag/nightly"
+    }
+  },
+  "platforms": {
+    "windows": {
+      "discovery": {
+        "executables": ["openidea.exe"],
+        "registryNames": ["OpenIDEA"],
+        "knownDirs": ["%LOCALAPPDATA%/OpenIDEA", "%LOCALAPPDATA%/Programs/OpenIDEA", "%ProgramFiles%/OpenIDEA"],
+        "cliWrappers": ["%LOCALAPPDATA%/OpenIDEA/bin/openidea.cmd"]
+      },
+      "recentProjects": {
+        "format": "openidea",
+        "file": "%APPDATA%/ai.l0ng.openidea/recent.json",
+        "groupsFile": "%APPDATA%/ai.l0ng.openidea/recent-groups.json",
+        "windowsFile": "%APPDATA%/ai.l0ng.openidea/window-groups.json",
+        "remoteTrustFile": "%APPDATA%/ai.l0ng.openidea/remote-project-trust.json"
+      },
+      "installer": {
+        "assetSuffix": { "x64": "_x64-setup.exe", "arm64": "_arm64-setup.exe" },
+        "package": "nsis",
+        "verify": {
+          "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCOUU0MUFFOUY4NzZCNkQKUldSdGE0ZWZya0dlRzNnRFJUR2loUVdNZ1BmamxkNzFoaWNPUTBsRmI0cjhxZFRqQURybkMwakEK"
+        }
+      }
+    },
+    "linux": {
+      "discovery": {
+        "executables": ["openidea", "OpenIDEA*.AppImage"],
+        "desktopIds": ["OpenIDEA"],
+        "knownDirs": ["%HOME%/Applications", "%HOME%/.local/bin", "/opt/OpenIDEA"]
+      },
+      "recentProjects": {
+        "format": "openidea",
+        "file": "%XDG_CONFIG_HOME%/ai.l0ng.openidea/recent.json",
+        "groupsFile": "%XDG_CONFIG_HOME%/ai.l0ng.openidea/recent-groups.json",
+        "windowsFile": "%XDG_CONFIG_HOME%/ai.l0ng.openidea/window-groups.json",
+        "remoteTrustFile": "%XDG_DATA_HOME%/ai.l0ng.openidea/remote-project-trust.json"
+      },
+      "installer": {
+        "assetSuffix": { "x64": "_amd64.AppImage", "arm64": "_aarch64.AppImage" },
+        "package": "appImage",
+        "verify": {
+          "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCOUU0MUFFOUY4NzZCNkQKUldSdGE0ZWZya0dlRzNnRFJUR2loUVdNZ1BmamxkNzFoaWNPUTBsRmI0cjhxZFRqQURybkMwakEK"
+        }
+      }
+    },
+    "macos": {
+      "discovery": {
+        "executables": ["OpenIDEA.app"],
+        "bundleIds": ["ai.l0ng.openidea"]
+      },
+      "recentProjects": {
+        "format": "openidea",
+        "file": "%APP_SUPPORT%/ai.l0ng.openidea/recent.json",
+        "groupsFile": "%APP_SUPPORT%/ai.l0ng.openidea/recent-groups.json",
+        "windowsFile": "%APP_SUPPORT%/ai.l0ng.openidea/window-groups.json",
+        "remoteTrustFile": "%APP_SUPPORT%/ai.l0ng.openidea/remote-project-trust.json"
+      },
+      "installer": {
+        "assetSuffix": { "x64": "_x64.app.tar.gz", "arm64": "_aarch64.app.tar.gz" },
+        "package": "appTarGz",
+        "verify": {
+          "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCOUU0MUFFOUY4NzZCNkQKUldSdGE0ZWZya0dlRzNnRFJUR2loUVdNZ1BmamxkNzFoaWNPUTBsRmI0cjhxZFRqQURybkMwakEK"
+        }
+      }
+    }
+  }
+}

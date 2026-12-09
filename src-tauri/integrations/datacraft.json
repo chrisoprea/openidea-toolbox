@@ -1,0 +1,26 @@
+{
+  "$schema": "../../docs/integration.schema.json",
+  "key": "datacraft",
+  "displayName": "DataCraft",
+  "description": "Database client for SQL and NoSQL engines.",
+  "homepage": "https://github.com/javy-fernandez/datacraft",
+  "releases": { "github": "javy-fernandez/datacraft" },
+  "platforms": {
+    "windows": {
+      "discovery": {
+        "executables": ["DataCraft.exe"],
+        "registryNames": ["DataCraft"],
+        "knownDirs": ["%LOCALAPPDATA%/Programs/DataCraft", "%LOCALAPPDATA%/DataCraft", "%ProgramFiles%/DataCraft"]
+      },
+      "installer": { "assetSuffix": { "x64": "-windows-x64.zip", "arm64": "-windows-arm64.zip" }, "package": "zip", "verify": "releaseSize" }
+    },
+    "linux": {
+      "discovery": {
+        "executables": ["datacraft"],
+        "desktopIds": ["datacraft"],
+        "knownDirs": ["%HOME%/.local/bin", "%HOME%/Applications/DataCraft", "/opt/DataCraft"]
+      },
+      "installer": { "assetSuffix": { "x64": "-linux-x64.tar.gz", "arm64": "-linux-arm64.tar.gz" }, "package": "tarGz", "verify": "releaseSize" }
+    }
+  }
+}

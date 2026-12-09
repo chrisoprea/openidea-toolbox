@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/openidea-toolbox/integration.schema.json",
+  "title": "OpenIDEA Toolbox product integration",
+  "description": "Describes how the Toolbox finds, launches, updates and imports projects from one product. What differs per operating system sits under platforms. See docs/integrations.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key", "displayName", "platforms"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "key": {
+      "description": "Stable identifier. Also the icon name: src/assets/products/<key>.png.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{2,32}$"
+    },
+    "displayName": { "description": "Product name shown in the UI; also the folder name for portable installs.", "type": "string", "maxLength": 64 },
+    "description": { "description": "One short sentence.", "type": "string" },
+    "homepage": { "type": "string", "pattern": "^https://" },
+    "projectTechnologies": {
+      "description": "Detected technologies this product is offered for (e.g. \"Rust\", \".NET\"). Empty = any project.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "version": {
+      "description": "How to read the version. The program's metadata (PE version, Info.plist, AppImage name) is the fallback.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["args"],
+      "properties": { "args": { "type": "array", "items": { "type": "string" } } }
+    },
+    "launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "description": "Arguments that open a project. \"{project}\" (exactly once) is replaced by the folder; \"{args}\" by the user's launch arguments. Omit if the product does not open projects.",
+          "type": "array",
+          "items": { "type": "string" },
+          "contains": { "const": "{project}" }
+        },
+        "remoteProject": {
+          "description": "Arguments that open a remote project (Remote Development). \"{project}\" (exactly once) is replaced by its location: ssh://<config>/path or devcontainer://<folder>[:<config>]/path. Omit if the product cannot open remote projects.",
+          "type": "array",
+          "items": { "type": "string" },
+          "contains": { "const": "{project}" }
+        },
+        "waitForExit": { "description": "The launcher exits with 0 once the project is open (CLI launchers).", "type": "boolean" }
+      }
+    },
+    "releases": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["github"],
+          "properties": { "github": { "description": "owner/repo", "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tauriManifest"],
+          "properties": {
+            "tauriManifest": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["stable", "nightly", "stablePage", "nightlyPage"],
+              "properties": {
+                "stable": { "type": "string", "pattern": "^https://" },
+                "nightly": { "type": "string", "pattern": "^https://" },
+                "stablePage": { "type": "string", "pattern": "^https://" },
+                "nightlyPage": { "type": "string", "pattern": "^https://" }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "platforms": {
+      "description": "Per operating system: where the product is installed, its recent-projects file and its installer. A product without a section for an OS is not offered there.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "windows": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["discovery"],
+          "properties": {
+            "discovery": {
+              "description": "All sources are combined and de-duplicated.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["executables"],
+              "properties": {
+                "executables": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[^\\\\/*]+\\.[eE][xX][eE]$" } },
+                "registryNames": { "description": "Prefixes of the Uninstall registry DisplayName.", "type": "array", "items": { "type": "string" } },
+                "registryKeys": { "description": "Exact Uninstall subkey names, e.g. Inno Setup \"{AppId}_is1\".", "type": "array", "items": { "type": "string" } },
+                "knownDirs": { "description": "Install folders.", "type": "array", "items": { "$ref": "#/$defs/windowsPath" } },
+                "cliWrappers": { "description": ".cmd launchers whose body names the real executable.", "type": "array", "items": { "$ref": "#/$defs/windowsPath" } }
+              }
+            },
+            "recentProjects": { "$ref": "#/$defs/recentProjects", "$comment": "Paths: #/$defs/windowsPath" },
+            "installer": { "$ref": "#/$defs/installer" }
+          }
+        },
+        "linux": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["discovery"],
+          "properties": {
+            "discovery": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["executables"],
+              "properties": {
+                "executables": {
+                  "description": "Program file names; one * allowed for versioned names, e.g. \"OpenIDEA*.AppImage\".",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": { "type": "string", "pattern": "^[^\\\\/]+$", "not": { "pattern": "\\.[eE][xX][eE]$" } }
+                },
+                "desktopIds": { "description": "Desktop entry ids (\"crabcraft\" for crabcraft.desktop) whose Exec is the program.", "type": "array", "items": { "$ref": "#/$defs/appId" } },
+                "knownDirs": { "description": "Install folders.", "type": "array", "items": { "$ref": "#/$defs/linuxPath" } }
+              }
+            },
+            "recentProjects": { "$ref": "#/$defs/recentProjects", "$comment": "Paths: #/$defs/linuxPath" },
+            "installer": { "$ref": "#/$defs/installer" }
+          }
+        },
+        "macos": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["discovery"],
+          "properties": {
+            "discovery": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["executables"],
+              "properties": {
+                "executables": { "description": "Application bundle names, e.g. \"CrabCraft.app\".", "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[^\\\\/*]+\\.app$" } },
+                "bundleIds": { "description": "CFBundleIdentifier values, matched in any bundle in /Applications and ~/Applications.", "type": "array", "items": { "$ref": "#/$defs/appId" } },
+                "knownDirs": { "description": "Folders holding the bundle.", "type": "array", "items": { "$ref": "#/$defs/macosPath" } }
+              }
+            },
+            "recentProjects": { "$ref": "#/$defs/recentProjects", "$comment": "Paths: #/$defs/macosPath" },
+            "installer": { "$ref": "#/$defs/installer" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "windowsPath": {
+      "type": "string",
+      "description": "Starts with %APPDATA%, %LOCALAPPDATA%, %USERPROFILE%, %ProgramFiles%, %ProgramFiles(x86)% or %ProgramData%; / as separator; no \"..\".",
+      "pattern": "^%(APPDATA|LOCALAPPDATA|USERPROFILE|ProgramFiles|ProgramFiles\\(x86\\)|ProgramData)%"
+    },
+    "linuxPath": {
+      "type": "string",
+      "description": "Starts with %HOME%, %XDG_CONFIG_HOME% (default ~/.config), %XDG_DATA_HOME% (default ~/.local/share), /opt/ or /usr/; no \"..\".",
+      "pattern": "^(%(HOME|XDG_CONFIG_HOME|XDG_DATA_HOME)%|/opt/|/usr/)"
+    },
+    "macosPath": {
+      "type": "string",
+      "description": "Starts with %HOME%, %APP_SUPPORT% (~/Library/Application Support), /Applications/ or /opt/; no \"..\".",
+      "pattern": "^(%(HOME|APP_SUPPORT)%|/Applications/|/opt/)"
+    },
+    "appId": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+    "recentProjects": {
+      "description": "The product's own recent-projects list, imported into the Toolbox. Paths use the variables of the enclosing platform.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format", "file"],
+          "properties": {
+            "format": { "const": "openidea" },
+            "file": { "type": "string" },
+            "groupsFile": { "type": "string" },
+            "windowsFile": { "type": "string" },
+            "remoteTrustFile": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["format", "file", "pointer"],
+          "properties": {
+            "format": { "const": "pathList" },
+            "file": { "type": "string" },
+            "pointer": { "description": "JSON pointer to an array of paths, newest first.", "type": "string", "pattern": "^/" }
+          }
+        }
+      ]
+    },
+    "installer": {
+      "description": "Lets \"Get\" and \"Update\" install the product on this OS. Requires \"releases\".",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assetSuffix", "package", "verify"],
+      "properties": {
+        "assetSuffix": {
+          "description": "Release asset name suffix: one for all architectures, or one per architecture (a missing architecture means nothing to install there). Must end with the package's extension.",
+          "oneOf": [
+            { "type": "string", "pattern": "^[^\\\\/]+$" },
+            { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "x64": { "type": "string", "pattern": "^[^\\\\/]+$" }, "arm64": { "type": "string", "pattern": "^[^\\\\/]+$" } } }
+          ]
+        },
+        "package": {
+          "description": "Windows: nsis (.exe), inno (.exe), zip. Linux: appImage, tarGz. macOS: appTarGz (.app.tar.gz), appZip (.zip holding a .app).",
+          "enum": ["nsis", "inno", "zip", "appImage", "tarGz", "appTarGz", "appZip"]
+        },
+        "verify": {
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["minisign"], "properties": { "minisign": { "description": "Base64 minisign public key (Tauri updater format).", "type": "string" } } },
+            { "type": "object", "additionalProperties": false, "required": ["sha256Sums"], "properties": { "sha256Sums": { "description": "Checksum list asset name, e.g. SHA256SUMS.txt.", "type": "string" } } },
+            { "const": "releaseSize", "description": "No checksums published: HTTPS from the official GitHub release plus its size. GitHub releases only." }
+          ]
+        }
+      }
+    }
+  }
+}

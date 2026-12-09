@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-11 -11 86 86">
+  <!-- macOS menu bar template: only alpha counts; the system tints it for light/dark bars.
+       The padding keeps the mark at ~16pt in the 22pt bar, like the system icons. -->
+  <g stroke-linejoin="round" stroke-width="3" fill="#000" stroke="#000">
+    <path d="M5 27 32 40.5V61L5 47.5Z" fill-opacity=".55" stroke-opacity=".55"/>
+    <path d="M59 27 32 40.5V61L59 47.5Z" fill-opacity=".8" stroke-opacity=".8"/>
+    <path d="M32 3 59 16.5 32 30 5 16.5Z"/>
+  </g>
+</svg>

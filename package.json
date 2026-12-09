@@ -1,0 +1,52 @@
+{
+  "name": "openidea-toolbox",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "tauri": "tauri",
+    "icons:tray": "node design/render.mjs design/tray.svg src-tauri/icons/tray.png 32 && node design/render.mjs design/tray-template.svg src-tauri/icons/tray-template.png 44"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@vueuse/core": "^13",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-vue-next": "^0.500.0",
+    "markdown-it": "^15.0.3",
+    "pinia": "^3",
+    "reka-ui": "^2.12.0",
+    "tailwind-merge": "^3.7.3",
+    "vue": "^3.5",
+    "vue-i18n": "^11",
+    "vue-router": "^4.5",
+    "vue-sonner": "^2.0.9"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@semantic-release/git": "^11.0.1",
+    "@tailwindcss/vite": "^4",
+    "@tauri-apps/cli": "^2",
+    "@types/markdown-it": "^14.2.0",
+    "@vitejs/plugin-vue": "^6",
+    "@vue/test-utils": "^2.4",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
+    "happy-dom": "^18",
+    "semantic-release": "^25.0.9",
+    "tailwindcss": "^4",
+    "typescript": "~5.8",
+    "vite": "^7",
+    "vitest": "^3",
+    "vue-tsc": "^3"
+  }
+}

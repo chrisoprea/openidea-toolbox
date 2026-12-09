@@ -1,0 +1,35 @@
+{
+  "$schema": "../../docs/integration.schema.json",
+  "key": "dotcraft",
+  "displayName": "DotCraft",
+  "description": "Native IDE for .NET and C#.",
+  "homepage": "https://github.com/javy-fernandez/dotcraft",
+  "projectTechnologies": [".NET"],
+  "launch": { "project": ["{args}", "{project}"] },
+  "releases": { "github": "javy-fernandez/dotcraft" },
+  "platforms": {
+    "windows": {
+      "discovery": {
+        "executables": ["DotCraft.exe"],
+        "registryNames": ["DotCraft"],
+        "knownDirs": ["%LOCALAPPDATA%/Programs/DotCraft", "%LOCALAPPDATA%/DotCraft", "%ProgramFiles%/DotCraft"]
+      },
+      "recentProjects": { "format": "pathList", "file": "%APPDATA%/DotCraft/settings.json", "pointer": "/recent_workspaces" },
+      "installer": { "assetSuffix": { "x64": "-windows-x64.zip", "arm64": "-windows-arm64.zip" }, "package": "zip", "verify": "releaseSize" }
+    },
+    "linux": {
+      "discovery": {
+        "executables": ["dotcraft"],
+        "desktopIds": ["dotcraft"],
+        "knownDirs": ["%HOME%/.local/bin", "%HOME%/Applications/DotCraft", "/opt/DotCraft"]
+      },
+      "recentProjects": { "format": "pathList", "file": "%XDG_DATA_HOME%/DotCraft/settings.json", "pointer": "/recent_workspaces" },
+      "installer": { "assetSuffix": { "x64": "-linux-x64.tar.gz", "arm64": "-linux-arm64.tar.gz" }, "package": "tarGz", "verify": "releaseSize" }
+    },
+    "macos": {
+      "discovery": { "executables": ["DotCraft.app"], "bundleIds": ["app.dotcraft"] },
+      "recentProjects": { "format": "pathList", "file": "%APP_SUPPORT%/DotCraft/settings.json", "pointer": "/recent_workspaces" },
+      "installer": { "assetSuffix": "-macos-universal.zip", "package": "appZip", "verify": "releaseSize" }
+    }
+  }
+}

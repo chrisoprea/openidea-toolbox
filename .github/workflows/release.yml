@@ -1,0 +1,176 @@
+name: Release
+# Every push to main runs semantic-release: Conventional Commits since the last tag decide the
+# next version (fix → patch, feat → minor, `!` or BREAKING CHANGE → major). When there is one,
+# it bumps the manifests, commits and tags, then every platform is built into a draft release
+# that is published once all builds succeeded. A manual run rebuilds an existing tag.
+#
+# TAURI_SIGNING_PRIVATE_KEY (and its password) are required: they sign the self-update packages
+# and latest.json, which installed Toolboxes verify with the public key in tauri.conf.json.
+# Apple signing is optional: without the Apple secrets the macOS build is ad-hoc signed and
+# Gatekeeper asks users to confirm on first launch.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild (e.g. v0.2.0)
+        required: true
+      only:
+        description: Build only targets whose name starts with this (windows, linux, macos, macos-x64, …); empty = all
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - id: release
+        run: pnpm exec semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - if: steps.release.outputs.tag != ''
+        uses: actions/upload-artifact@v7
+        with: { name: release-notes, path: release-notes.md }
+
+  plan:
+    needs: version
+    # Runs after `version`, or on its own for a manual rebuild (then `version` is skipped).
+    if: always() && (needs.version.outputs.tag != '' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.pick.outputs.targets }}
+      tag: ${{ needs.version.outputs.tag || inputs.tag }}
+    steps:
+      - id: pick
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          all='[
+            { "name": "windows-x64", "runner": "windows-latest", "target": "x86_64-pc-windows-msvc" },
+            { "name": "windows-arm64", "runner": "windows-latest", "target": "aarch64-pc-windows-msvc", "args": "--bundles nsis" },
+            { "name": "linux-x64", "runner": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu" },
+            { "name": "linux-arm64", "runner": "ubuntu-22.04-arm", "target": "aarch64-unknown-linux-gnu" },
+            { "name": "macos-arm64", "runner": "macos-15", "target": "aarch64-apple-darwin" },
+            { "name": "macos-x64", "runner": "macos-15-intel", "target": "x86_64-apple-darwin" }
+          ]'
+          echo "targets=$(jq -c --arg only "$ONLY" '[.[] | select(.name | startswith($only))]' <<< "$all")" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: always() && needs.plan.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ needs.plan.outputs.tag }}' }
+      - uses: pnpm/action-setup@v6
+        with: { version: 10 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: { name: release-notes }
+      - name: Release notes for a rebuild
+        shell: bash
+        run: touch release-notes.md
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: '${{ matrix.target }}' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, key: '${{ matrix.target }}' }
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf rpm
+      - run: pnpm install --frozen-lockfile
+
+      # Only export the Apple variables when they are configured: an empty APPLE_CERTIFICATE
+      # makes the bundler fail instead of skipping signing.
+      - name: Apple signing
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            {
+              echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+              echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+              echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            } >> "$GITHUB_ENV"
+            echo "Signing with a Developer ID certificate"
+          else
+            echo "No Apple certificate: ad-hoc signed build"
+          fi
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            {
+              echo "APPLE_ID=$APPLE_ID"
+              echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+              echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+              echo "NOTARIZE=1"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: src-tauri
+          tagName: ${{ needs.plan.outputs.tag }}
+          releaseName: OpenIDEA Toolbox v__VERSION__
+          releaseBodyPath: release-notes.md
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          args: --target ${{ matrix.target }} ${{ matrix.args }}
+
+      # The bundler notarizes the .app; the .dmg around it is notarized and stapled separately.
+      - name: Notarize DMG
+        if: runner.os == 'macOS' && env.NOTARIZE == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dmg in src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
+            xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            xcrun stapler staple "$dmg"
+            gh release upload "${{ needs.plan.outputs.tag }}" "$dmg" --clobber
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish:
+    needs: [plan, build]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "${{ needs.plan.outputs.tag }}" --repo "${{ github.repository }}" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

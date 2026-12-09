@@ -1,0 +1,38 @@
+name: Add a product
+description: Ask for an IDE or tool to be discovered, launched and updated by the Toolbox
+labels: [product]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Products are JSON manifests, no Rust needed: see [Integrating a product](https://github.com/chrisoprea/openidea-toolbox/blob/main/docs/integrations.md). A pull request with the manifest is the fastest way.
+  - type: input
+    id: name
+    attributes:
+      label: Product
+      placeholder: CrabCraft
+    validations:
+      required: true
+  - type: input
+    id: releases
+    attributes:
+      label: Where it publishes releases
+      description: GitHub repository or download page.
+      placeholder: https://github.com/owner/repo/releases
+    validations:
+      required: true
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Platforms
+      options:
+        - label: Windows
+        - label: macOS
+        - label: Linux
+  - type: textarea
+    id: details
+    attributes:
+      label: Install details
+      description: Package formats, default install locations, how it opens a project from the command line, and how releases are signed (minisign, SHA-256 sums).
+    validations:
+      required: true

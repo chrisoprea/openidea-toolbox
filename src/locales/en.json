@@ -1,0 +1,168 @@
+{
+  "nav": {
+    "settings": "Settings"
+  },
+  "common": {
+    "search": "Search projects…",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "save": "Save",
+    "add": "Add",
+    "delete": "Delete",
+    "back": "Back"
+  },
+  "environment": {
+    "switch": "Switch environment",
+    "recents": "Recents",
+    "local": "Local",
+    "devContainers": "Dev Containers",
+    "devContainer": "Dev Container"
+  },
+  "projects": {
+    "add": "Add project",
+    "wsl": "Inside WSL ({distro})",
+    "pathCopied": "Path copied",
+    "actionsLabel": "Actions",
+    "dropHint": "Drop folders to add them as projects",
+    "actions": {
+      "open": "Open",
+      "openIn": "Open in…",
+      "explorer": "Open in {app}",
+      "terminal": "Open terminal here",
+      "copyPath": "Copy path",
+      "gitRemote": "Open Git repository",
+      "favorite": "Add to favorites",
+      "unfavorite": "Remove from favorites",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "edit": "Edit details…",
+      "remove": "Remove from Toolbox…"
+    },
+    "scan": {
+      "start": "Scan",
+      "running": "Scanning… {found} found in {dirs} folders"
+    },
+    "empty": {
+      "title": "No projects yet",
+      "description": "Add a folder or scan your workspace directories.",
+      "filteredTitle": "No projects match these filters"
+    },
+    "edit": {
+      "title": "Edit project",
+      "name": "Name",
+      "description": "Description",
+      "tags": "Tags",
+      "tagsHint": "Comma separated, e.g. client, legacy",
+      "groups": "Groups"
+    },
+    "remove": {
+      "title": "Remove “{name}” from Toolbox?",
+      "confirm": "Remove",
+      "description": "Only the catalog entry is removed. The project folder and its files are not touched."
+    },
+    "sections": {
+      "pinned": "Pinned & favorites",
+      "all": "Recent"
+    }
+  },
+  "products": {
+    "detect": "Detect installations",
+    "detecting": "Detecting…"
+  },
+  "installations": {
+    "pickExe": "Select the product executable",
+    "unknownVersion": "Unknown",
+    "setDefault": "Set as default",
+    "remove": "Remove from Toolbox…",
+    "removeTitle": "Remove “{name}”?",
+    "removeDescription": "The installation is only removed from Toolbox. Nothing is uninstalled.",
+    "runAsAdmin": "Run as administrator",
+    "reveal": "Show in {app}",
+    "whatsNew": "What's new",
+    "uninstall": "Uninstall…",
+    "uninstallTitle": "Uninstall “{name}”?",
+    "uninstallDescription": "If Toolbox installed {name}, its folder is deleted. Otherwise the {name} uninstaller opens. Projects and settings are kept."
+  },
+  "updates": {
+    "check": "Check for updates",
+    "install": "Update",
+    "confirmTitle": "Update {name} to {v}?",
+    "confirmDescription": "The installer is downloaded, its signature is verified, then it starts and you complete the installation.",
+    "installing": "Updating…",
+    "toolboxAvailable": "Toolbox {v} is available",
+    "toolboxManaged": "Update it with your package manager",
+    "toolboxRestart": "Restart to update"
+  },
+  "settings": {
+    "general": "General",
+    "theme": "Theme",
+    "themes": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "language": "Language",
+    "launchAtStartup": {
+      "windows": "Launch at Windows startup",
+      "macos": "Open at login",
+      "linux": "Launch at login"
+    },
+    "minimizeToTray": "Hide when focus is lost",
+    "notifications": "Native notifications",
+    "scanRoots": "Scan roots",
+    "noRoots": "No scan roots. Add the folders that contain your projects.",
+    "exclusions": "Excluded directories (click to remove)",
+    "exclusionPlaceholder": "Directory name, e.g. .cache",
+    "nestedProjects": "Register nested projects separately",
+    "autoScan": "Scan automatically",
+    "scanInterval": "Scan every (hours)",
+    "ide": "IDE",
+    "defaultProduct": "Default product for Open",
+    "ideHint": "Choose the default installation of each product on the IDEs page.",
+    "updates": "Updates",
+    "autoCheck": "Check automatically",
+    "checkInterval": "Check every (hours)",
+    "channel": "Channel",
+    "notifyUpdates": "Notify when updates are available",
+    "storage": "Storage",
+    "dataDir": "Data directory",
+    "database": "Database",
+    "logs": "Logs",
+    "backupNow": "Back up now…",
+    "tools": "Tools",
+    "detectHint": "Find installed products on this PC"
+  },
+  "tabs": {
+    "tools": "Tools",
+    "projects": "Projects"
+  },
+  "tools": {
+    "installed": "Installed",
+    "available": "Available tools",
+    "noneInstalled": "No tools yet. Run Detect in Settings, or locate an app below.",
+    "launch": "Launch",
+    "get": "Install",
+    "starting": "Starting…",
+    "locate": "Locate…",
+    "search": "Search tools…",
+    "updateTo": "Update to {v}",
+    "preparing": "Starting…",
+    "downloading": "Downloading…",
+    "installing": "Installing…",
+    "releasePage": "Open release page",
+    "reorder": "Reorder"
+  },
+  "edit": {
+    "undo": "Undo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All"
+  },
+  "fileManager": {
+    "windows": "Explorer",
+    "macos": "Finder",
+    "linux": "file manager"
+  }
+}

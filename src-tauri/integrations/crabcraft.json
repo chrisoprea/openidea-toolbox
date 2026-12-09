@@ -1,0 +1,37 @@
+{
+  "$schema": "../../docs/integration.schema.json",
+  "key": "crabcraft",
+  "displayName": "CrabCraft",
+  "description": "Native IDE for Rust.",
+  "homepage": "https://github.com/RafaelMendes1407/CrabCraft",
+  "projectTechnologies": ["Rust"],
+  "version": { "args": ["--version"] },
+  "launch": { "project": ["{args}", "{project}"] },
+  "releases": { "github": "RafaelMendes1407/CrabCraft" },
+  "platforms": {
+    "windows": {
+      "discovery": {
+        "executables": ["CrabCraft.exe"],
+        "registryNames": ["CrabCraft"],
+        "registryKeys": ["{6E1F4C52-9B7A-4D0E-8C13-5A2D7F3B9E61}_is1"],
+        "knownDirs": ["%LOCALAPPDATA%/Programs/CrabCraft", "%ProgramFiles%/CrabCraft"]
+      },
+      "recentProjects": { "format": "pathList", "file": "%APPDATA%/CrabCraft/settings.json", "pointer": "/recent_workspaces" },
+      "installer": { "assetSuffix": "-setup.exe", "package": "inno", "verify": { "sha256Sums": "SHA256SUMS.txt" } }
+    },
+    "linux": {
+      "discovery": {
+        "executables": ["crabcraft"],
+        "desktopIds": ["crabcraft"],
+        "knownDirs": ["%HOME%/.local/bin", "/opt/CrabCraft"]
+      },
+      "recentProjects": { "format": "pathList", "file": "%XDG_DATA_HOME%/CrabCraft/settings.json", "pointer": "/recent_workspaces" },
+      "installer": { "assetSuffix": { "x64": "-linux-x86_64.tar.gz" }, "package": "tarGz", "verify": { "sha256Sums": "SHA256SUMS.txt" } }
+    },
+    "macos": {
+      "discovery": { "executables": ["CrabCraft.app"], "bundleIds": ["io.github.rafaelmendes1407.crabcraft"] },
+      "recentProjects": { "format": "pathList", "file": "%APP_SUPPORT%/CrabCraft/settings.json", "pointer": "/recent_workspaces" },
+      "installer": { "assetSuffix": { "x64": "-macos-x86_64.zip", "arm64": "-macos-arm64.zip" }, "package": "appZip", "verify": { "sha256Sums": "SHA256SUMS.txt" } }
+    }
+  }
+}
