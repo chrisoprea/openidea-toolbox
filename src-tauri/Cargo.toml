@@ -51,7 +51,7 @@ tauri-plugin-updater = "2"
 winreg = "0.55"
 # Same versions as wry, for WebView2 memory hints when the popup is hidden.
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
