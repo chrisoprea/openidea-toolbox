@@ -17,6 +17,9 @@ updates:
       # 26 needs Node 26; CI and releases run on Node 24.
       - dependency-name: semantic-release
         update-types: [version-update:semver-major]
+      # Its next major needs the conventional-changelog writer of semantic-release 26.
+      - dependency-name: conventional-changelog-conventionalcommits
+        update-types: [version-update:semver-major]
     groups:
       # Minor and patch updates in one PR; majors one by one, they may need code changes.
       minor: { update-types: [minor, patch] }
