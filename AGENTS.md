@@ -86,9 +86,11 @@ macOS is checked in CI only (`.github/workflows/ci.yml`).
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
 `type(scope): summary`. They decide the version: every push to `main` runs semantic-release
 (`.releaserc.json`, `.github/workflows/release.yml`), which turns `fix` into a patch, `feat` into
-a minor and `!` / `BREAKING CHANGE:` into a major release, bumps `package.json`,
-`tauri.conf.json` and `Cargo.toml`, tags, builds every platform and publishes the release.
-`docs`, `test`, `refactor`, `ci`, `chore` and `build` release nothing. Never edit the version by hand.
+a minor and `!` / `BREAKING CHANGE:` into a major release, tags the commit, builds every platform
+and publishes the release. `docs`, `test`, `refactor`, `ci`, `chore` and `build` release nothing.
+The release version lives in the tag: the build writes it into `package.json`, `tauri.conf.json`
+and `Cargo.toml`, and the copies on `main` are not bumped. `main` is protected: changes arrive as
+squash-merged pull requests with green CI.
 
 ## Verification
 
