@@ -1,6 +1,6 @@
 //! Products (synced from the integration registry) and their installations.
 
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     application::dto::InstallationDto,
@@ -86,9 +86,9 @@ impl From<Row> for InstallationDto {
 }
 
 pub async fn list(db: &SqlitePool, product_key: Option<&str>) -> AppResult<Vec<InstallationDto>> {
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "{SELECT} WHERE (?1 IS NULL OR p.product_key = ?1) ORDER BY i.sort_order IS NULL, i.sort_order, p.product_key, i.is_default DESC, i.display_name"
-    ))
+    )))
     .bind(product_key)
     .fetch_all(db)
     .await?;
@@ -107,14 +107,14 @@ pub async fn reorder(db: &SqlitePool, ids: &[String]) -> AppResult<()> {
 }
 
 pub async fn get(db: &SqlitePool, id: &str) -> AppResult<InstallationDto> {
-    let row: Option<Row> = sqlx::query_as(&format!("{SELECT} WHERE i.id = ?")).bind(id).fetch_optional(db).await?;
+    let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE i.id = ?"))).bind(id).fetch_optional(db).await?;
     row.map(Into::into).ok_or_else(|| AppError::not_found("Installation not found"))
 }
 
 pub async fn default_for(db: &SqlitePool, product_key: &str) -> AppResult<Option<InstallationDto>> {
-    let row: Option<Row> = sqlx::query_as(&format!(
+    let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "{SELECT} WHERE p.product_key = ? AND i.status != 'missing' ORDER BY i.is_default DESC, i.created_at LIMIT 1"
-    ))
+    )))
     .bind(product_key)
     .fetch_optional(db)
     .await?;
@@ -123,7 +123,7 @@ pub async fn default_for(db: &SqlitePool, product_key: &str) -> AppResult<Option
 
 pub async fn find_by_executable(db: &SqlitePool, exe: &str) -> AppResult<Option<InstallationDto>> {
     let row: Option<Row> =
-        sqlx::query_as(&format!("{SELECT} WHERE i.executable_path = ? COLLATE NOCASE")).bind(exe).fetch_optional(db).await?;
+        sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE i.executable_path = ? COLLATE NOCASE"))).bind(exe).fetch_optional(db).await?;
     Ok(row.map(Into::into))
 }
 
