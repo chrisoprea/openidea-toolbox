@@ -1,8 +1,9 @@
 name: Release
 # Every push to main runs semantic-release: Conventional Commits since the last tag decide the
 # next version (fix → patch, feat → minor, `!` or BREAKING CHANGE → major). When there is one,
-# it bumps the manifests, commits and tags, then every platform is built into a draft release
-# that is published once all builds succeeded. A manual run rebuilds an existing tag.
+# it tags the commit, then every platform is built into a draft release that is published once
+# all builds succeeded. The version is written into the manifests at build time only: main is
+# protected and nothing pushes to it. A manual run rebuilds an existing tag.
 #
 # TAURI_SIGNING_PRIVATE_KEY (and its password) are required: they sign the self-update packages
 # and latest.json, which installed Toolboxes verify with the public key in tauri.conf.json.
@@ -107,6 +108,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf rpm
       - run: pnpm install --frozen-lockfile
+      - name: Version from the tag
+        shell: bash
+        run: node scripts/release-version.mjs "${{ needs.plan.outputs.tag }}"
 
       # Only export the Apple variables when they are configured: an empty APPLE_CERTIFICATE
       # makes the bundler fail instead of skipping signing.
