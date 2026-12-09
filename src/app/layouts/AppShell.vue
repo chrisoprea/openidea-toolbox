@@ -89,7 +89,7 @@ useTauriEvent<UpdateStatusDto[]>(Events.updateCheckCompleted, (statuses) => (upd
  * Each Escape closes the topmost layer, the same way the keyboard would.
  */
 useTauriEvent(Events.popupHidden, async () => {
-  for (let i = 0; i < 4 && document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]'); i++) {
+  for (let i = 0; i < 4 && document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]'); i++) {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     ;(document.activeElement as HTMLElement | null)?.blur()
     await nextTick()

@@ -71,6 +71,18 @@ test('settings persist and back navigation', async ({ page }) => {
   await expect(page.locator('input[type=number]').last()).toHaveValue('30')
 })
 
+test('settings selects open inside the popup', async ({ page }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('combobox', { name: 'Theme' }).click()
+  await page.getByRole('option', { name: 'Dark' }).click()
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveText(/Dark/)
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.getByRole('combobox', { name: 'Channel' }).click()
+  await page.getByRole('option', { name: 'Nightly' }).click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Settings saved')).toBeVisible()
+})
+
 test('screenshots @screens', async ({ page }) => {
   await page.waitForTimeout(400)
   await page.screenshot({ path: 'test-results/screens/tools.png' })
