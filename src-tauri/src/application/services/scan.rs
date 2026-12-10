@@ -204,7 +204,7 @@ mod tests {
         std::fs::remove_dir_all(dir.path().join("api")).unwrap();
         // `<root>/ap` is a prefix of `<root>/api` as text, not as a path.
         assert_eq!(refresh_missing(&db, Some(&[root.join("ap")])).await.unwrap(), 0);
-        assert_eq!(refresh_missing(&db, Some(&[root.clone()])).await.unwrap(), 1);
+        assert_eq!(refresh_missing(&db, Some(std::slice::from_ref(&root))).await.unwrap(), 1);
         assert_eq!(refresh_missing(&db, None).await.unwrap(), 1);
         let page = projects::list(&db, &ProjectQuery::default()).await.unwrap();
         assert!(page.items.iter().any(|p| p.name == "api" && p.missing), "project row kept, flagged missing");
