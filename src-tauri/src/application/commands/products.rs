@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     application::{
@@ -76,12 +75,12 @@ pub async fn installations_launch(
 /// Opens the product's official download page in the browser. The URL comes from the
 /// integration descriptor, never from the frontend.
 #[tauri::command]
-pub async fn products_open_download(app: AppHandle, product_key: String) -> AppResult<()> {
+pub async fn products_open_download(product_key: String) -> AppResult<()> {
     // Focus moves to what we start; keep the popup up briefly.
     crate::tray::hold_open_for_launch();
     let url =
         integrations::descriptor(&product_key)?.download_page().ok_or_else(|| AppError::not_found("This product has no download page"))?;
-    app.opener().open_url(url, None::<&str>).map_err(|e| AppError::process("Could not open the browser").with_details(e))
+    crate::infrastructure::platform::open_url(&url).map_err(|e| AppError::process("Could not open the browser").with_details(e))
 }
 
 #[tauri::command]

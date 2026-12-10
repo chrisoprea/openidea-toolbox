@@ -132,6 +132,15 @@ fn named_in(dir: &Path, patterns: &[String]) -> Vec<PathBuf> {
     out
 }
 
+/// The `programs` (paths, or commands looked up on PATH) whose file name matches `patterns`.
+fn programs_named(programs: &[String], patterns: &[String]) -> Vec<PathBuf> {
+    programs
+        .iter()
+        .filter(|p| Path::new(p).file_name().is_some_and(|n| patterns.iter().any(|e| executable_matches(e, &n.to_string_lossy()))))
+        .filter_map(|p| if Path::new(p).is_absolute() { Some(PathBuf::from(p)) } else { which::which(p).ok() })
+        .collect()
+}
+
 /// The program to run for a discovered path: an `.app` bundle runs `Contents/MacOS/<executable>`.
 fn program_of(path: PathBuf) -> Option<PathBuf> {
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")) && path.is_dir() {
@@ -185,6 +194,14 @@ pub fn find_executables(d: &ProductDescriptor, entries: &[windows::UninstallEntr
             break; // the first entry with this id wins, as in the menu
         }
     }
+    if Os::CURRENT == Os::Linux {
+        // AppImage managers keep their own folders and name the desktop entries they add after
+        // themselves, so entries are matched by the program they start.
+        for dir in apps::appimage_dirs() {
+            found.extend(named_in(&dir, &disc.executables));
+        }
+        found.extend(programs_named(&apps::desktop_entry_programs(&apps::desktop_entry_dirs()), &disc.executables));
+    }
     for exe in disc.executables.iter().filter(|e| !e.contains('*')) {
         // `openidea` on PATH: a wrapper script (`.cmd` on Windows) or, on macOS, a link into the bundle.
         let command =
@@ -200,24 +217,24 @@ pub fn find_executables(d: &ProductDescriptor, entries: &[windows::UninstallEntr
             }
         }
     }
+    distinct_programs(found, &platform::own_program_files())
+}
+
+/// The candidates that are program files, canonical and each once, without the Toolbox's own
+/// (`own`, canonical).
+fn distinct_programs(found: Vec<PathBuf>, own: &[PathBuf]) -> Vec<PathBuf> {
+    let own: HashSet<String> = own.iter().map(|p| platform::path_key(&p.to_string_lossy())).collect();
     let mut seen = HashSet::new();
     found
         .into_iter()
         .filter_map(program_of)
         .filter(|p| p.is_file())
         .filter_map(|p| dunce::canonicalize(&p).ok())
-        .filter(|p| seen.insert(path_identity(p)))
+        .filter(|p| {
+            let key = platform::path_key(&p.to_string_lossy());
+            !own.contains(&key) && seen.insert(key)
+        })
         .collect()
-}
-
-/// Comparable form of a path: case-insensitive where the filesystem usually is.
-fn path_identity(p: &Path) -> String {
-    let s = p.to_string_lossy();
-    if Os::CURRENT == Os::Linux {
-        s.into_owned()
-    } else {
-        s.to_lowercase()
-    }
 }
 
 /// Written next to portable builds installed by the Toolbox, holding the release version.
@@ -332,6 +349,37 @@ mod tests {
         let text = "@echo off\r\nrem openidea-cli-wrapper\r\n\"%SystemRoot%\\System32\\chcp.com\" 65001 >nul\r\n\"C:\\Users\\u\\AppData\\Local\\OpenIDEA\\openidea.exe\" --cli %*\r\nexit /b 0\r\n";
         assert_eq!(parse_wrapper(text), Some(PathBuf::from(r"C:\Users\u\AppData\Local\OpenIDEA\openidea.exe")));
         assert_eq!(parse_wrapper("echo hi"), None);
+    }
+
+    #[test]
+    fn skips_the_toolbox_own_appimage() {
+        let dir = tempfile::tempdir().unwrap();
+        let toolbox = dir.path().join("OpenIDEA Toolbox_0.1.2_amd64.AppImage");
+        let ide = dir.path().join("OpenIDEA_0.1.58_amd64.AppImage");
+        for f in [&toolbox, &ide] {
+            std::fs::write(f, "").unwrap();
+        }
+        let patterns: Vec<String> = vec!["OpenIDEA*.AppImage".into()];
+        let candidates = named_in(dir.path(), &patterns);
+        assert_eq!(candidates.len(), 2, "the Toolbox AppImage matches OpenIDEA's pattern");
+
+        let own = [dunce::canonicalize(&toolbox).unwrap()];
+        // Found twice (folder and desktop entry), the IDE is listed once; the Toolbox not at all.
+        let found = distinct_programs(candidates.into_iter().chain([ide.clone()]).collect(), &own);
+        assert_eq!(found, vec![dunce::canonicalize(&ide).unwrap()]);
+    }
+
+    #[test]
+    fn finds_renamed_appimages_and_their_desktop_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("openidea.appimage"), "").unwrap();
+        let patterns: Vec<String> = vec!["OpenIDEA*.AppImage".into(), "openidea".into()];
+        assert_eq!(named_in(dir.path(), &patterns[..1]), vec![dir.path().join("openidea.appimage")]);
+
+        let appimage = dir.path().join("openidea.appimage").display().to_string();
+        let other = dir.path().join("CrabCraft.AppImage").display().to_string();
+        let found = programs_named(&[other, appimage.clone(), "definitely-not-on-path-openidea".into()], &patterns);
+        assert_eq!(found, vec![PathBuf::from(appimage)]);
     }
 
     #[test]

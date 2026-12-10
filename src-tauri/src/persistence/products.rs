@@ -123,7 +123,10 @@ pub async fn default_for(db: &SqlitePool, product_key: &str) -> AppResult<Option
 
 pub async fn find_by_executable(db: &SqlitePool, exe: &str) -> AppResult<Option<InstallationDto>> {
     let row: Option<Row> =
-        sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE i.executable_path = ? COLLATE NOCASE"))).bind(exe).fetch_optional(db).await?;
+        sqlx::query_as(AssertSqlSafe(format!("{SELECT} WHERE i.executable_path = ? COLLATE {}", super::path_collation())))
+            .bind(exe)
+            .fetch_optional(db)
+            .await?;
     Ok(row.map(Into::into))
 }
 
@@ -253,6 +256,22 @@ pub async fn set_version(db: &SqlitePool, id: &str, version: &str) -> AppResult<
     Ok(())
 }
 
+/// Points an installation at its new program file, for updates that install under a new name
+/// (AppImages carry the version in it). A row that detection added for that file in the meantime
+/// is dropped, so the installation keeps its name, launch arguments and default flag.
+pub async fn set_executable(db: &SqlitePool, id: &str, exe: &str) -> AppResult<()> {
+    if let Some(other) = find_by_executable(db, exe).await?.filter(|o| o.id != id) {
+        remove(db, &other.id).await?;
+    }
+    sqlx::query("UPDATE product_installations SET executable_path = ?, updated_at = ? WHERE id = ?")
+        .bind(exe)
+        .bind(now())
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 pub async fn set_missing(db: &SqlitePool, id: &str) -> AppResult<()> {
     sqlx::query("UPDATE product_installations SET status = 'missing', is_default = 0, updated_at = ? WHERE id = ?")
         .bind(now())
@@ -309,7 +328,7 @@ mod tests {
         assert!(new_a && a.is_default && !b.is_default);
 
         rename(&db, &a.id, "Main").await.unwrap();
-        let (again, is_new) = upsert(&db, &new(r"c:\A\OPENIDEA.exe", "detected")).await.unwrap();
+        let (again, is_new) = upsert(&db, &new(r"C:\a\openidea.exe", "detected")).await.unwrap();
         assert!(!is_new);
         assert_eq!(again.display_name, "Main");
 
@@ -320,6 +339,38 @@ mod tests {
         remove(&db, &b.id).await.unwrap();
         assert!(get(&db, &a.id).await.unwrap().is_default, "default moves to remaining installation");
         assert!(set_launch_args(&db, &a.id, &["--x".into(), " ".into()]).await.unwrap().launch_args == vec!["--x"]);
+    }
+
+    #[tokio::test]
+    async fn executables_differing_in_case_are_one_installation_only_where_case_is_ignored() {
+        let db = connect_memory().await.unwrap();
+        sync_product(&db, "openidea", "OpenIDEA", "IDE", &["launch"]).await.unwrap();
+        let (a, _) = upsert(&db, &new("/opt/OpenIDEA/openidea", "detected")).await.unwrap();
+        let (b, is_new) = upsert(&db, &new("/opt/openidea/openidea", "detected")).await.unwrap();
+        let sensitive = crate::infrastructure::platform::paths_case_sensitive();
+        assert_eq!((is_new, a.id != b.id), (sensitive, sensitive));
+        assert_eq!(list(&db, Some("openidea")).await.unwrap().len(), if sensitive { 2 } else { 1 });
+    }
+
+    #[tokio::test]
+    async fn renamed_program_file_keeps_the_installation() {
+        let db = connect_memory().await.unwrap();
+        sync_product(&db, "openidea", "OpenIDEA", "IDE", &["launch"]).await.unwrap();
+        let (old, _) = upsert(&db, &new("/apps/OpenIDEA_0.1.57_amd64.AppImage", "detected")).await.unwrap();
+        rename(&db, &old.id, "Main").await.unwrap();
+        set_launch_args(&db, &old.id, &["--x".into()]).await.unwrap();
+        // Detection ran before the update finished and recorded the new file on its own.
+        let (dup, _) = upsert(&db, &new("/apps/OpenIDEA_0.1.58_amd64.AppImage", "detected")).await.unwrap();
+
+        set_executable(&db, &old.id, "/apps/OpenIDEA_0.1.58_amd64.AppImage").await.unwrap();
+
+        let all = list(&db, Some("openidea")).await.unwrap();
+        assert_eq!(all.len(), 1, "the duplicate row is gone");
+        let inst = &all[0];
+        assert_eq!(inst.id, old.id);
+        assert_eq!(inst.executable_path, "/apps/OpenIDEA_0.1.58_amd64.AppImage");
+        assert_eq!((inst.display_name.as_str(), inst.launch_args.as_slice(), inst.is_default), ("Main", &["--x".to_string()][..], true));
+        assert!(get(&db, &dup.id).await.is_err());
     }
 
     #[tokio::test]

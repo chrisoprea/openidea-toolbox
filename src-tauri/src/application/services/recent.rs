@@ -92,7 +92,7 @@ async fn removed_map(db: &SqlitePool) -> AppResult<HashMap<String, String>> {
 /// Remembers that the user removed this path, so the next import does not bring it back.
 pub async fn remember_removed(db: &SqlitePool, path: &str) -> AppResult<()> {
     let mut map = removed_map(db).await?;
-    map.insert(path.to_lowercase(), now());
+    map.insert(crate::infrastructure::platform::path_key(path), now());
     sqlx::query(
         "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) \
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
@@ -156,7 +156,7 @@ pub async fn import(db: &SqlitePool, product_key: &str, entries: Vec<RecentEntry
         let id = match projects::find_by_path(db, &path).await? {
             Some(id) => id,
             None => {
-                let removed_at = removed.get(&path.to_lowercase());
+                let removed_at = removed.get(&crate::infrastructure::platform::path_key(&path));
                 if removed_at.is_some_and(|r| opened_at.as_deref().map_or(true, |o| o <= r.as_str())) {
                     continue;
                 }

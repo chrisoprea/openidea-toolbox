@@ -59,6 +59,26 @@ pub fn desktop_entry_dirs() -> Vec<PathBuf> {
     data.into_iter().map(|d| d.join("applications")).collect()
 }
 
+/// Folders AppImages are kept in on Linux: AppImageLauncher's `~/Applications` and Gear Lever's
+/// `~/AppImages`.
+pub fn appimage_dirs() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from) else { return Vec::new() };
+    vec![home.join("Applications"), home.join("AppImages")]
+}
+
+/// The programs started by the desktop entries directly inside `dirs`, in order.
+pub fn desktop_entry_programs(dirs: &[PathBuf]) -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in dirs {
+        let Ok(rd) = std::fs::read_dir(dir) else { continue };
+        let mut files: Vec<PathBuf> =
+            rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "desktop")).collect();
+        files.sort();
+        out.extend(files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).filter_map(|t| desktop_entry_program(&t)));
+    }
+    out
+}
+
 /// The program a desktop entry starts: the first word of `Exec=` (or `TryExec=`) in the
 /// `[Desktop Entry]` group. Entries run through `flatpak`/`env` wrappers name no program file.
 pub fn desktop_entry_program(text: &str) -> Option<String> {
@@ -125,6 +145,22 @@ mod tests {
         assert_eq!(desktop_entry_program(try_exec).as_deref(), Some("/usr/bin/zed"));
         assert_eq!(desktop_entry_program("[Desktop Entry]\nExec=flatpak run dev.zed.Zed\n"), None);
         assert_eq!(desktop_entry_program("[Other]\nExec=x\n"), None);
+    }
+
+    #[test]
+    fn lists_the_programs_of_every_desktop_entry() {
+        let (user, system) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        // How AppImage managers name the entries they add.
+        std::fs::write(
+            user.path().join("appimagekit_0c3f-OpenIDEA.desktop"),
+            "[Desktop Entry]\nExec=/home/me/Applications/OpenIDEA_0.1.58_amd64.AppImage %U\n",
+        )
+        .unwrap();
+        std::fs::write(user.path().join("notes.txt"), "[Desktop Entry]\nExec=ignored\n").unwrap();
+        std::fs::write(system.path().join("crabcraft.desktop"), "[Desktop Entry]\nExec=crabcraft %F\n").unwrap();
+        let missing = system.path().join("missing");
+        let programs = desktop_entry_programs(&[user.path().to_path_buf(), missing, system.path().to_path_buf()]);
+        assert_eq!(programs, ["/home/me/Applications/OpenIDEA_0.1.58_amd64.AppImage", "crabcraft"]);
     }
 
     #[test]

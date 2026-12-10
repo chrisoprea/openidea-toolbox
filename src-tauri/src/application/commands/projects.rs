@@ -4,7 +4,6 @@ use std::{
 };
 
 use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     application::{
@@ -14,7 +13,10 @@ use crate::{
         state::AppState,
     },
     error::{AppError, AppResult},
-    infrastructure::filesystem::{detector, git},
+    infrastructure::{
+        filesystem::{detector, git},
+        platform,
+    },
     persistence::{projects, scan_roots, settings},
     shared::{paths::canonical_dir, time::new_id},
 };
@@ -121,7 +123,7 @@ pub async fn projects_open_explorer(state: State<'_, AppState>, id: String) -> A
     // Focus moves to what we start; keep the popup up briefly.
     crate::tray::hold_open_for_launch();
     let dir = existing_dir(&state, &id).await?;
-    tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| AppError::process("Could not open the folder").with_details(e))
+    platform::open_path(&dir).map_err(|e| AppError::process("Could not open the folder").with_details(e))
 }
 
 /// The platform terminal; the path is only used as working directory.
@@ -130,17 +132,17 @@ pub async fn projects_open_terminal(state: State<'_, AppState>, id: String) -> A
     // Focus moves to what we start; keep the popup up briefly.
     crate::tray::hold_open_for_launch();
     let dir = existing_dir(&state, &id).await?;
-    crate::infrastructure::platform::open_terminal(&dir)
+    platform::open_terminal(&dir)
 }
 
 #[tauri::command]
-pub async fn projects_open_git_remote(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
+pub async fn projects_open_git_remote(state: State<'_, AppState>, id: String) -> AppResult<()> {
     // Focus moves to what we start; keep the popup up briefly.
     crate::tray::hold_open_for_launch();
     let p = projects::get(&state.db, &id).await?;
     let remote = p.git_remote_url.ok_or_else(|| AppError::not_found("Project has no Git remote"))?;
     let url = git::web_url(&remote).ok_or_else(|| AppError::validation("Git remote is not a web URL"))?;
-    app.opener().open_url(url, None::<&str>).map_err(|e| AppError::process("Could not open the browser").with_details(e))
+    platform::open_url(&url).map_err(|e| AppError::process("Could not open the browser").with_details(e))
 }
 
 #[tauri::command]

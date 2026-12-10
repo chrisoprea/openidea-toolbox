@@ -5,7 +5,7 @@
 pub mod apps;
 
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     path::{Path, PathBuf},
 };
 
@@ -73,6 +73,14 @@ pub fn arch() -> &'static str {
     }
 }
 
+/// The Toolbox's own program files, canonical: its AppImage (`$APPIMAGE`) and the running
+/// executable. Product discovery skips them: the Toolbox AppImage
+/// (`OpenIDEA Toolbox_0.1.2_amd64.AppImage`) matches OpenIDEA's `OpenIDEA*.AppImage`.
+pub fn own_program_files() -> Vec<PathBuf> {
+    let appimage = std::env::var_os("APPIMAGE").filter(|a| !a.is_empty()).map(PathBuf::from);
+    appimage.into_iter().chain(std::env::current_exe().ok()).filter_map(|p| dunce::canonicalize(p).ok()).collect()
+}
+
 /// Whether the Toolbox can replace itself. On Linux only the AppImage can: deb and rpm
 /// installs belong to the system package manager.
 pub fn self_update_supported() -> bool {
@@ -83,6 +91,31 @@ fn self_update_supported_with(running_as_appimage: bool) -> bool {
     !cfg!(all(unix, not(target_os = "macos"))) || running_as_appimage
 }
 
+/// Whether paths differing only in case name different files: on Linux. Windows and macOS
+/// filesystems ignore case by default.
+pub fn paths_case_sensitive() -> bool {
+    cfg!(all(unix, not(target_os = "macos")))
+}
+
+/// A path in the form it is compared in: as is where case matters, lowercase elsewhere.
+pub fn path_key(path: &str) -> String {
+    if paths_case_sensitive() {
+        path.to_string()
+    } else {
+        path.to_lowercase()
+    }
+}
+
+/// Passed by the login item, so a start at login stays in the tray.
+pub const AUTOSTART_ARG: &str = "--autostart";
+
+/// Whether the popup opens when the Toolbox starts (`args`: its command line). On Linux the tray
+/// icon may not exist at all (GNOME without the AppIndicator extension), so a start by hand
+/// shows the popup; a start at login stays hidden. Windows and macOS always have the tray.
+pub fn opens_popup_at_start(args: impl IntoIterator<Item = OsString>) -> bool {
+    cfg!(all(unix, not(target_os = "macos"))) && !args.into_iter().any(|a| a == AUTOSTART_ARG)
+}
+
 /// The folder that holds an installation: the `.app` bundle on macOS, else the executable's folder.
 pub fn install_root(exe: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
@@ -91,6 +124,69 @@ pub fn install_root(exe: &Path) -> PathBuf {
         }
     }
     exe.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+/// Environment changes for every program the Toolbox starts: `(name, None)` removes a variable,
+/// `(name, Some(value))` replaces it. Empty except in a Linux AppImage, whose runtime and GTK hook
+/// point GSettings, GIO and GTK modules into the Toolbox's own mount: inherited, they break other
+/// GTK programs (terminals, file managers), drop the user's GTK theme, and stop working once the
+/// Toolbox quits. `APPIMAGE` would make another Tauri app's updater replace the Toolbox file.
+pub fn child_env() -> Vec<(OsString, Option<OsString>)> {
+    if cfg!(all(unix, not(target_os = "macos"))) {
+        appimage_child_env(std::env::vars_os())
+    } else {
+        Vec::new()
+    }
+}
+
+/// Variables the AppImage runtime sets about itself.
+const APPIMAGE_RUNTIME_VARS: &[&str] = &["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
+
+/// `child_env` for an environment: entries inside `$APPDIR` are dropped from every variable,
+/// the runtime's own variables and the hook's empty `GTK_THEME` are removed.
+fn appimage_child_env(vars: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<(OsString, Option<OsString>)> {
+    let vars: Vec<(OsString, OsString)> = vars.into_iter().collect();
+    let get = |name: &str| vars.iter().find(|(k, _)| k == name).map(|(_, v)| PathBuf::from(v));
+    let (Some(_), Some(appdir)) = (get("APPIMAGE"), get("APPDIR")) else {
+        return Vec::new();
+    };
+    // A bogus APPDIR (empty, `/`) would strip every path.
+    if !appdir.is_absolute() || appdir.parent().is_none() {
+        return Vec::new();
+    }
+    let mut changes = Vec::new();
+    for (name, value) in vars {
+        if APPIMAGE_RUNTIME_VARS.iter().any(|v| name == *v) || (name == "GTK_THEME" && value.is_empty()) {
+            changes.push((name, None));
+            continue;
+        }
+        let entries: Vec<PathBuf> = std::env::split_paths(&value).collect();
+        if !entries.iter().any(|e| e.starts_with(&appdir)) {
+            continue;
+        }
+        // Empty entries go too: in PATH one means the working directory.
+        let kept: Vec<PathBuf> = entries.into_iter().filter(|e| !e.as_os_str().is_empty() && !e.starts_with(&appdir)).collect();
+        changes.push((name, if kept.is_empty() { None } else { std::env::join_paths(kept).ok() }));
+    }
+    changes
+}
+
+/// Opens a folder with the desktop's file manager.
+pub fn open_path(path: &Path) -> Result<(), String> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if !child_env().is_empty() {
+        return imp::open_with_desktop(path.as_os_str()).map_err(|e| e.message);
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Opens a web page in the default browser.
+pub fn open_url(url: &str) -> Result<(), String> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if !child_env().is_empty() {
+        return imp::open_with_desktop(OsStr::new(url)).map_err(|e| e.message);
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Opens a terminal whose working directory is `dir`.
@@ -186,6 +282,21 @@ mod imp {
         }
         Err(AppError::not_found("No terminal emulator found. Set the TERMINAL environment variable."))
     }
+
+    /// `xdg-open` (or `gio open`) started like any other child, so `child_env` applies: the opener
+    /// plugin passes the AppImage environment on to the file manager or browser it starts.
+    pub fn open_with_desktop(target: &OsStr) -> AppResult<()> {
+        for (program, args) in [("xdg-open", &[][..]), ("gio", &["open"][..])] {
+            let Ok(exe) = which::which(program) else {
+                continue;
+            };
+            let mut all: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+            all.push(target);
+            process::spawn(&exe, &all, None, Console::Detached)?;
+            return Ok(());
+        }
+        Err(AppError::not_found("No program found to open it. Install xdg-utils."))
+    }
 }
 
 /// Apps started from the Dock, Finder or a desktop launcher do not get the PATH the user's
@@ -270,6 +381,71 @@ mod tests {
     fn self_update_needs_an_appimage_only_on_linux() {
         assert!(self_update_supported_with(true));
         assert_eq!(self_update_supported_with(false), !cfg!(all(unix, not(target_os = "macos"))));
+    }
+
+    #[test]
+    fn compares_paths_with_case_only_where_it_matters() {
+        assert_eq!(path_key("/home/Me/Code") == path_key("/home/me/code"), !paths_case_sensitive());
+        assert_eq!(paths_case_sensitive(), cfg!(all(unix, not(target_os = "macos"))));
+    }
+
+    #[test]
+    fn own_program_files_include_the_running_executable() {
+        let exe = dunce::canonicalize(std::env::current_exe().unwrap()).unwrap();
+        assert!(own_program_files().contains(&exe));
+    }
+
+    #[test]
+    fn popup_opens_at_start_by_hand_on_linux_only() {
+        let by_hand = || ["/usr/bin/openidea-toolbox"].map(OsString::from);
+        let at_login = || ["/usr/bin/openidea-toolbox", AUTOSTART_ARG].map(OsString::from);
+        assert_eq!(opens_popup_at_start(by_hand()), cfg!(all(unix, not(target_os = "macos"))));
+        assert!(!opens_popup_at_start(at_login()));
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+        pairs.iter().map(|(k, v)| (OsString::from(k), OsString::from(v))).collect()
+    }
+
+    fn change<'a>(changes: &'a [(OsString, Option<OsString>)], name: &str) -> Option<Option<&'a str>> {
+        changes.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_ref().map(|v| v.to_str().unwrap()))
+    }
+
+    // The values the AppImage runtime and linuxdeploy's GTK hook set.
+    #[cfg(unix)]
+    #[test]
+    fn strips_the_appimage_environment_from_children() {
+        let m = "/tmp/.mount_OpenIDabc";
+        let vars = env(&[
+            ("APPIMAGE", "/home/me/Apps/OpenIDEA Toolbox.AppImage"),
+            ("APPDIR", m),
+            ("ARGV0", "./toolbox.AppImage"),
+            ("OWD", "/home/me"),
+            ("GTK_THEME", ""),
+            ("GSETTINGS_SCHEMA_DIR", &format!("{m}//usr/share/glib-2.0/schemas")),
+            ("GTK_PATH", &format!("{m}//usr/lib/gtk-3.0")),
+            ("XDG_DATA_DIRS", &format!("{m}/usr/share:/usr/share:/usr/local/share:")),
+            ("PATH", "/usr/local/bin:/usr/bin"),
+            ("HOME", "/home/me"),
+        ]);
+        let changes = appimage_child_env(vars);
+        for gone in ["APPIMAGE", "APPDIR", "ARGV0", "OWD", "GTK_THEME", "GSETTINGS_SCHEMA_DIR", "GTK_PATH"] {
+            assert_eq!(change(&changes, gone), Some(None), "{gone} is removed");
+        }
+        assert_eq!(change(&changes, "XDG_DATA_DIRS"), Some(Some("/usr/share:/usr/local/share")));
+        assert_eq!(change(&changes, "PATH"), None, "untouched");
+        assert_eq!(change(&changes, "HOME"), None, "untouched");
+    }
+
+    #[test]
+    fn leaves_the_environment_alone_outside_an_appimage() {
+        assert!(appimage_child_env(env(&[("GTK_THEME", ""), ("PATH", "/usr/bin")])).is_empty());
+        // Only APPDIR (an extracted AppImage or another tool) is not enough, nor is a bogus one.
+        assert!(appimage_child_env(env(&[("APPDIR", "/opt/x"), ("GTK_PATH", "/opt/x/lib")])).is_empty());
+        assert!(appimage_child_env(env(&[("APPIMAGE", "/a"), ("APPDIR", "/"), ("PATH", "/usr/bin")])).is_empty());
+        // A user's own theme stays.
+        let kept = appimage_child_env(env(&[("APPIMAGE", "/a"), ("APPDIR", "/tmp/.mount_x"), ("GTK_THEME", "Adwaita:dark")]));
+        assert_eq!(change(&kept, "GTK_THEME"), None);
     }
 
     #[cfg(unix)]

@@ -26,7 +26,10 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![infrastructure::platform::AUTOSTART_ARG]),
+        ))
         .setup(|app| {
             // Menu bar app: no Dock icon or app switcher entry (Info.plist sets LSUIElement too).
             #[cfg(target_os = "macos")]
@@ -47,6 +50,10 @@ pub fn run() {
             })?;
             app.manage(AppState::new(db, paths));
             tray::setup(app.handle())?;
+            refresh_login_item(app.handle());
+            if infrastructure::platform::opens_popup_at_start(std::env::args_os()) {
+                tray::show(app.handle());
+            }
             spawn_background(app.handle().clone());
             Ok(())
         })
@@ -104,6 +111,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running OpenIDEA Toolbox");
+}
+
+/// Rewrites an enabled login item, so it starts the current executable (an AppImage may have
+/// moved) with the current arguments.
+fn refresh_login_item(app: &AppHandle) {
+    use tauri_plugin_autostart::ManagerExt;
+    let auto = app.autolaunch();
+    if auto.is_enabled().unwrap_or(false) {
+        if let Err(e) = auto.enable() {
+            tracing::warn!(error = %e, "could not refresh the login item");
+        }
+    }
 }
 
 /// Imports the IDEs' recent projects and tells the UI to reload when something changed.
