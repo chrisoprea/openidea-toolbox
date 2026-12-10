@@ -64,8 +64,22 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !inSettings.value) {
     e.preventDefault()
     if (!searchOpen.value) toggleSearch()
+  } else if (startsSearch(e)) {
+    // Typing anywhere in a list starts the search with that character.
+    e.preventDefault()
+    search.value += e.key
+    if (!searchOpen.value) toggleSearch()
+    else searchInput.value?.focus()
   }
 })
+
+/** A printable key typed outside a field, menu or dialog, on a tab that has a search. */
+function startsSearch(e: KeyboardEvent) {
+  if (inSettings.value || e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false
+  const target = e.target as HTMLElement | null
+  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return false
+  return !document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')
+}
 
 /** Sliding underline under the active tab. */
 const tabBar = ref<HTMLElement | null>(null)

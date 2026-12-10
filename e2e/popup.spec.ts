@@ -43,6 +43,15 @@ test('projects tab: search and open', async ({ page }) => {
   await expect(page.getByText('Launched')).toBeVisible()
 })
 
+test('typing in a list starts the search', async ({ page }) => {
+  await page.getByRole('link', { name: 'Projects' }).click()
+  await expect(page.getByRole('heading', { name: 'Pinned & favorites' })).toBeVisible()
+  await page.keyboard.type('edge')
+  await expect(page.getByRole('textbox', { name: 'Search' })).toHaveValue('edge')
+  await expect(page.getByText('edge-proxy', { exact: true })).toBeVisible()
+  await expect(page.getByText('billing-api', { exact: true })).toHaveCount(0)
+})
+
 test('projects tab: scan finds projects', async ({ page }) => {
   await page.getByRole('link', { name: 'Projects' }).click()
   await page.getByRole('button', { name: 'Scan' }).click()
