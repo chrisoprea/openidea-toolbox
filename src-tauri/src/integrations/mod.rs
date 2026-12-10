@@ -217,13 +217,23 @@ pub fn find_executables(d: &ProductDescriptor, entries: &[windows::UninstallEntr
             }
         }
     }
+    distinct_programs(found, &platform::own_program_files())
+}
+
+/// The candidates that are program files, canonical and each once, without the Toolbox's own
+/// (`own`, canonical).
+fn distinct_programs(found: Vec<PathBuf>, own: &[PathBuf]) -> Vec<PathBuf> {
+    let own: HashSet<String> = own.iter().map(|p| platform::path_key(&p.to_string_lossy())).collect();
     let mut seen = HashSet::new();
     found
         .into_iter()
         .filter_map(program_of)
         .filter(|p| p.is_file())
         .filter_map(|p| dunce::canonicalize(&p).ok())
-        .filter(|p| seen.insert(platform::path_key(&p.to_string_lossy())))
+        .filter(|p| {
+            let key = platform::path_key(&p.to_string_lossy());
+            !own.contains(&key) && seen.insert(key)
+        })
         .collect()
 }
 
@@ -339,6 +349,24 @@ mod tests {
         let text = "@echo off\r\nrem openidea-cli-wrapper\r\n\"%SystemRoot%\\System32\\chcp.com\" 65001 >nul\r\n\"C:\\Users\\u\\AppData\\Local\\OpenIDEA\\openidea.exe\" --cli %*\r\nexit /b 0\r\n";
         assert_eq!(parse_wrapper(text), Some(PathBuf::from(r"C:\Users\u\AppData\Local\OpenIDEA\openidea.exe")));
         assert_eq!(parse_wrapper("echo hi"), None);
+    }
+
+    #[test]
+    fn skips_the_toolbox_own_appimage() {
+        let dir = tempfile::tempdir().unwrap();
+        let toolbox = dir.path().join("OpenIDEA Toolbox_0.1.2_amd64.AppImage");
+        let ide = dir.path().join("OpenIDEA_0.1.58_amd64.AppImage");
+        for f in [&toolbox, &ide] {
+            std::fs::write(f, "").unwrap();
+        }
+        let patterns: Vec<String> = vec!["OpenIDEA*.AppImage".into()];
+        let candidates = named_in(dir.path(), &patterns);
+        assert_eq!(candidates.len(), 2, "the Toolbox AppImage matches OpenIDEA's pattern");
+
+        let own = [dunce::canonicalize(&toolbox).unwrap()];
+        // Found twice (folder and desktop entry), the IDE is listed once; the Toolbox not at all.
+        let found = distinct_programs(candidates.into_iter().chain([ide.clone()]).collect(), &own);
+        assert_eq!(found, vec![dunce::canonicalize(&ide).unwrap()]);
     }
 
     #[test]

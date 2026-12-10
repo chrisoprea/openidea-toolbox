@@ -66,6 +66,14 @@ pub fn arch() -> &'static str {
     }
 }
 
+/// The Toolbox's own program files, canonical: its AppImage (`$APPIMAGE`) and the running
+/// executable. Product discovery skips them: the Toolbox AppImage
+/// (`OpenIDEA Toolbox_0.1.2_amd64.AppImage`) matches OpenIDEA's `OpenIDEA*.AppImage`.
+pub fn own_program_files() -> Vec<PathBuf> {
+    let appimage = std::env::var_os("APPIMAGE").filter(|a| !a.is_empty()).map(PathBuf::from);
+    appimage.into_iter().chain(std::env::current_exe().ok()).filter_map(|p| dunce::canonicalize(p).ok()).collect()
+}
+
 /// Whether the Toolbox can replace itself. On Linux only the AppImage can: deb and rpm
 /// installs belong to the system package manager.
 pub fn self_update_supported() -> bool {
@@ -372,6 +380,12 @@ mod tests {
     fn compares_paths_with_case_only_where_it_matters() {
         assert_eq!(path_key("/home/Me/Code") == path_key("/home/me/code"), !paths_case_sensitive());
         assert_eq!(paths_case_sensitive(), cfg!(all(unix, not(target_os = "macos"))));
+    }
+
+    #[test]
+    fn own_program_files_include_the_running_executable() {
+        let exe = dunce::canonicalize(std::env::current_exe().unwrap()).unwrap();
+        assert!(own_program_files().contains(&exe));
     }
 
     #[test]
