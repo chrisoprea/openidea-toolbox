@@ -15,7 +15,7 @@
     "icons:tray": "node design/render.mjs design/tray.svg src-tauri/icons/tray.png 32 && node design/render.mjs design/tray-template.svg src-tauri/icons/tray-template.png 44"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2",
@@ -29,11 +29,11 @@
     "tailwind-merge": "^3.7.3",
     "vue": "^3.5",
     "vue-i18n": "^11",
-    "vue-router": "^5.6.1",
-    "vue-sonner": "^2.0.9"
+    "vue-router": "^5.7.1",
+    "vue-sonner": "^2.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4",
     "@tauri-apps/cli": "^2",
     "@types/markdown-it": "^14.2.0",
