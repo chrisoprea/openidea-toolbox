@@ -173,6 +173,20 @@ pub async fn set_missing(db: &SqlitePool, id: &str, missing: bool) -> AppResult<
     Ok(())
 }
 
+/// Stores Git data read from disk; returns whether anything changed.
+pub async fn set_git(db: &SqlitePool, id: &str, git: &GitInfo) -> AppResult<bool> {
+    let r = sqlx::query(
+        "UPDATE projects SET git_branch = ?1, git_remote_url = ?2, updated_at = ?3          WHERE id = ?4 AND (git_branch IS NOT ?1 OR git_remote_url IS NOT ?2)",
+    )
+    .bind(&git.branch)
+    .bind(&git.remote_url)
+    .bind(now())
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected() > 0)
+}
+
 /// Detected attributes of a project directory.
 pub struct Detected<'a> {
     pub path: &'a Path,

@@ -9,7 +9,7 @@ use crate::{
     application::{
         dto::{GroupDto, LaunchAccepted, Page, ProjectDto, ProjectQuery, ProjectUpdate, ScanRootDto, ScanStarted},
         events::EventSink,
-        services::{products as product_service, scan},
+        services::{git_status, products as product_service, scan},
         state::AppState,
     },
     error::{AppError, AppResult},
@@ -23,7 +23,9 @@ use crate::{
 
 #[tauri::command]
 pub async fn projects_list(state: State<'_, AppState>, query: ProjectQuery) -> AppResult<Page<ProjectDto>> {
-    projects::list(&state.db, &query).await
+    let mut page = projects::list(&state.db, &query).await?;
+    git_status::refresh(&state.db, &mut page.items).await?;
+    Ok(page)
 }
 
 #[tauri::command]

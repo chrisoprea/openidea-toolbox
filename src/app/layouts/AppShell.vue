@@ -54,7 +54,11 @@ watch(() => route.name, () => {
 })
 
 // Startup detection can finish before the UI listens for it; reading again on open is cheap.
-useEventListener(window, 'focus', () => productStore.load())
+// Listing projects also re-reads each Git branch, which may have changed since the popup closed.
+useEventListener(window, 'focus', () => {
+  productStore.load()
+  projects.load()
+})
 
 useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   if (e.key === 'Escape') {
