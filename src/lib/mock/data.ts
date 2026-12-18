@@ -32,7 +32,7 @@ export function seedProjects(): ProjectDto[] {
     isFavorite: i < 2,
     isPinned: i === 0,
     gitRemoteUrl: remote,
-    gitBranch: technologies.includes('Git') ? 'main' : null,
+    gitBranch: !technologies.includes('Git') ? null : name === 'dotfiles' ? 'feature/add-user-settings-page' : 'main',
     missing: false,
     lastOpenedAt: i < 5 ? ago(i * day + 3_600_000) : null,
     lastProductKey: i < 5 ? (i === 1 ? 'crabcraft' : 'openidea') : null,

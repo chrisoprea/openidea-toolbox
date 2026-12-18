@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useEnvironmentStore } from './environment'
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
-import { FolderPlus, GitBranch, MoreVertical, Pin, Radar, Star } from 'lucide-vue-next'
+import { Container, FolderPlus, GitBranch, MoreVertical, Pin, Radar, Server, SquareTerminal, Star } from 'lucide-vue-next'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import Menu from '@/components/ui/Menu.vue'
 import ContextMenu from '@/components/ui/ContextMenu.vue'
@@ -12,6 +12,7 @@ import { pickFolder } from '@/lib/dialogs'
 import { relativeTime } from '@/lib/utils'
 import { useProductStore } from '@/features/products/store'
 import type { ProjectDto } from '@/types/dto'
+import { displayPath, splitBranch } from './display'
 import EditProjectDialog from './components/EditProjectDialog.vue'
 import ScanBanner from './components/ScanBanner.vue'
 import { useScanStore } from './scanStore'
@@ -101,25 +102,41 @@ onActivated(() => {
             >
               <ProductIcon :product-key="openWith(p)" :size="34" />
               <div class="min-w-0 flex-1">
+                <!-- The name never shrinks below its share; a long branch gives way first. -->
                 <div class="flex min-w-0 items-center gap-1.5">
                   <Pin v-if="p.isPinned" class="size-3 shrink-0 rotate-45 text-accent" />
-                  <span class="text-title truncate">{{ p.name }}</span>
-                  <span v-if="p.gitBranch" class="flex shrink-0 items-center gap-0.5 rounded-[5px] bg-fill px-1.5 py-px text-[11px] font-medium text-fg-muted">
-                    <GitBranch class="size-2.5" />{{ p.gitBranch }}
+                  <span class="text-title max-w-[65%] shrink-0 truncate">{{ p.name }}</span>
+                  <span
+                    v-if="p.gitBranch"
+                    class="flex min-w-0 items-center gap-0.5 rounded-[5px] bg-fill px-1.5 py-px text-[11px] font-medium text-fg-muted"
+                    :title="p.gitBranch"
+                    data-testid="branch-badge"
+                  >
+                    <GitBranch class="size-2.5 shrink-0" />
+                    <span class="flex min-w-0">
+                      <span class="truncate">{{ splitBranch(p.gitBranch)[0] }}</span>
+                      <span class="shrink-0">{{ splitBranch(p.gitBranch)[1] }}</span>
+                    </span>
                   </span>
+                </div>
+                <div class="text-sub mt-[3px] flex min-w-0 items-center gap-1">
                   <span
                     v-if="p.wslDistro"
-                    class="shrink-0 rounded-[5px] bg-fill px-1.5 py-px text-[11px] font-medium text-fg-muted"
+                    class="flex shrink-0 items-center gap-0.5 font-medium text-fg-muted"
                     :title="$t('projects.wsl', { distro: p.wslDistro })"
                     data-testid="wsl-badge"
-                  >WSL · {{ p.wslDistro }}</span>
+                  ><SquareTerminal class="size-3" />{{ p.wslDistro }}</span>
                   <span
-                    v-if="p.remote"
-                    class="shrink-0 rounded-[5px] bg-fill px-1.5 py-px text-[11px] font-medium text-fg-muted"
+                    v-else-if="p.remote"
+                    class="flex shrink-0 items-center gap-0.5 font-medium text-fg-muted"
                     data-testid="remote-badge"
-                  >{{ p.remote.kind === 'ssh' ? `SSH · ${p.remote.authority}` : $t('environment.devContainer') }}</span>
+                  >
+                    <component :is="p.remote.kind === 'ssh' ? Server : Container" class="size-3" />
+                    {{ p.remote.kind === 'ssh' ? p.remote.authority : $t('environment.devContainer') }}
+                  </span>
+                  <span v-if="p.wslDistro || p.remote" class="shrink-0 text-fg-faint">·</span>
+                  <span class="truncate">{{ displayPath(p) }}</span>
                 </div>
-                <div class="text-sub mt-[3px] truncate">{{ p.remote?.path ?? p.path }}</div>
               </div>
               <span class="text-[11.5px] whitespace-nowrap text-fg-faint group-hover:hidden">{{ relativeTime(p.lastOpenedAt) }}</span>
               <div class="hidden items-center group-hover:flex has-[[data-state=open]]:flex">
