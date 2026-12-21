@@ -15,7 +15,7 @@ const icons: Record<string, string> = Object.fromEntries(
   ]),
 )
 const marks: Record<string, { text: string; from: string; to: string }> = {
-  openidea: { text: 'OI', from: '#7b6cff', to: '#38bdf8' },
+  openidea: { text: 'OI', from: '#e8774c', to: '#d9582c' },
   datacraft: { text: 'DC', from: '#10b9a0', to: '#84e1bc' },
   dotcraft: { text: 'DT', from: '#8b5cf6', to: '#ec6fb4' },
   crabcraft: { text: 'CC', from: '#f97316', to: '#f43f5e' },
