@@ -18,6 +18,10 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
+<p align="center">
+  <img src="docs/promo.avif" alt="OpenIDEA Toolbox: open a project from the tray popup, update an IDE, pick an icon" width="100%">
+</p>
+
 OpenIDEA Toolbox is a small tray app for the OpenIDEA family of native IDEs. It finds the IDEs
 you have installed, keeps them up to date, and opens any of your projects in the right one,
 from a popup next to the system tray.

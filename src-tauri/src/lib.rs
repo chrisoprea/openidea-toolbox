@@ -41,15 +41,15 @@ pub fn run() {
             app.manage(guard);
             tracing::info!(version = env!("CARGO_PKG_VERSION"), data = %paths.root.display(), "starting");
 
-            let db = tauri::async_runtime::block_on(async {
+            let (db, icon) = tauri::async_runtime::block_on(async {
                 let db = infrastructure::database::connect(&paths.database_file()).await?;
                 services::products::sync_catalog(&db).await?;
                 let cfg = persistence::settings::get(&db).await.unwrap_or_default();
                 tray::set_hide_on_blur(cfg.general.minimize_to_tray);
-                Ok::<_, error::AppError>(db)
+                Ok::<_, error::AppError>((db, cfg.general.icon))
             })?;
             app.manage(AppState::new(db, paths));
-            tray::setup(app.handle())?;
+            tray::setup(app.handle(), &icon)?;
             refresh_login_item(app.handle());
             if infrastructure::platform::opens_popup_at_start(std::env::args_os()) {
                 tray::show(app.handle());

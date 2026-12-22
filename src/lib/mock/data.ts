@@ -115,7 +115,7 @@ export function seedUpdates(installations: InstallationDto[]): UpdateStatusDto[]
 }
 
 export const defaultSettings = (): SettingsDto => ({
-  general: { theme: 'system', language: 'en', launchAtStartup: false, minimizeToTray: true, notifications: true },
+  general: { theme: 'system', icon: 'lid-cube', language: 'en', launchAtStartup: false, minimizeToTray: true, notifications: true },
   workspace: {
     excludedDirectories: ['node_modules', 'vendor', '.git', 'target', 'dist', 'build', '.next', '.nuxt', '.venv'],
     autoScan: false, scanIntervalHours: 24, nestedProjects: false,

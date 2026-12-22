@@ -51,7 +51,7 @@ Rust commands and the mock must agree.
 | `popup_dialog_open` | `open` | `null`; while true, losing focus does not hide the popup (a native dialog is up) |
 | `toolbox_update_check` | — | `ToolboxUpdateDto`: the Toolbox's own update from `latest.json`; `canInstall` is false for Linux deb/rpm installs |
 | `toolbox_update_install` | — | downloads, verifies the signature, installs and restarts the Toolbox (does not return on success) |
-| `settings_get` / `settings_update` | — / `settings: SettingsDto` | `SettingsDto` |
+| `settings_get` / `settings_update` | — / `settings: SettingsDto` | `SettingsDto` (an update applies `general.icon` to the tray at once) |
 | `storage_info` / `storage_backup` | — / `path` | `StorageInfo` / path of the backup file |
 | `wsl_distros` | — | `string[]` (empty outside Windows) |
 

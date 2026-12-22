@@ -12,7 +12,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "tauri": "tauri",
-    "icons:tray": "node design/render.mjs design/tray.svg src-tauri/icons/tray.png 32 && node design/render.mjs design/tray-template.svg src-tauri/icons/tray-template.png 44"
+    "icons": "node design/icons.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

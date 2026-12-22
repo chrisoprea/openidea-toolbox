@@ -64,6 +64,18 @@ pub fn system_shortcut_key_down() -> bool {
     super::windows::win_key_down()
 }
 
+/// Whether the bar that holds the tray icon is dark: the Windows taskbar has a theme of its own,
+/// apart from the apps' one. Linux panels do not tell; they are mostly dark (GNOME's always was).
+/// macOS tints the icon itself.
+pub fn tray_bar_is_dark() -> bool {
+    super::windows::taskbar_is_dark().unwrap_or(true)
+}
+
+/// Calls `changed` whenever [`tray_bar_is_dark`] may have changed. Windows only.
+pub fn on_tray_bar_theme_change(changed: impl Fn() + Send + 'static) {
+    super::windows::watch_key(super::windows::THEME_KEY, changed);
+}
+
 /// Architecture name as the UI shows it (`x64`, `arm64`).
 pub fn arch() -> &'static str {
     match std::env::consts::ARCH {

@@ -232,6 +232,8 @@ pub struct DownloadProgress {
 #[serde(rename_all = "camelCase", default)]
 pub struct GeneralSettings {
     pub theme: String,
+    /// Key of the icon shown in the tray and the popup header.
+    pub icon: String,
     pub language: String,
     pub launch_at_startup: bool,
     pub minimize_to_tray: bool,
@@ -240,7 +242,14 @@ pub struct GeneralSettings {
 
 impl Default for GeneralSettings {
     fn default() -> Self {
-        Self { theme: "system".into(), language: "en".into(), launch_at_startup: false, minimize_to_tray: true, notifications: true }
+        Self {
+            theme: "system".into(),
+            icon: "lid-cube".into(),
+            language: "en".into(),
+            launch_at_startup: false,
+            minimize_to_tray: true,
+            notifications: true,
+        }
     }
 }
 

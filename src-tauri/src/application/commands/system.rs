@@ -21,6 +21,9 @@ fn validate(s: &SettingsDto) -> AppResult<()> {
     if !matches!(s.general.theme.as_str(), "light" | "dark" | "system") {
         return Err(AppError::validation("Unknown theme"));
     }
+    if !crate::tray::is_icon(&s.general.icon) {
+        return Err(AppError::validation("Unknown icon"));
+    }
     if !matches!(s.updates.channel.as_str(), "stable" | "nightly") {
         return Err(AppError::validation("Unknown update channel"));
     }
@@ -45,6 +48,12 @@ pub async fn settings_update(app: AppHandle, state: State<'_, AppState>, setting
     }
     settings::save(&state.db, &settings).await?;
     crate::tray::set_hide_on_blur(settings.general.minimize_to_tray);
+    if previous.general.icon != settings.general.icon {
+        // Saved either way: a tray that rejects the change shows the new icon at the next start.
+        if let Err(e) = crate::tray::set_icon(&app, &settings.general.icon) {
+            tracing::warn!(error = %e, "could not change the tray icon");
+        }
+    }
     settings::get(&state.db).await
 }
 

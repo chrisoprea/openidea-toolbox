@@ -13,12 +13,14 @@ use std::sync::{
 };
 use std::time::Duration;
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, WebviewWindow, WindowEvent,
 };
 
 const MAIN: &str = "main";
+const TRAY_ID: &str = "toolbox";
 /// Emitted right before the popup hides, so the UI can close menus and dialogs.
 pub const POPUP_HIDDEN: &str = "popup-hidden";
 /// How long the popup stays visible after losing focus because of a launch.
@@ -128,19 +130,106 @@ fn set_memory_low(w: &WebviewWindow, low: bool) {
     let _ = (w, low);
 }
 
-pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+/// PNGs of a tray icon for a light and for a dark bar.
+struct Artwork {
+    light: &'static [u8],
+    dark: &'static [u8],
+}
+
+/// The selectable icons by key, the default first. Drawn by `pnpm icons`; `src/lib/icons.ts` lists
+/// the same keys. `themed` icons have a version for dark bars, `plain` ones suit both. The macOS
+/// menu bar gets monochrome templates it tints itself.
+macro_rules! icons {
+    (themed: $($themed:literal),+; plain: $($plain:literal),+ $(,)?) => {
+        #[cfg(target_os = "macos")]
+        static ICONS: &[(&str, Artwork)] = &[
+            $(($themed, icons!(@art $themed, "-template", "-template"))),+,
+            $(($plain, icons!(@art $plain, "-template", "-template"))),+
+        ];
+        #[cfg(not(target_os = "macos"))]
+        static ICONS: &[(&str, Artwork)] = &[
+            $(($themed, icons!(@art $themed, "", "-dark"))),+,
+            $(($plain, icons!(@art $plain, "", ""))),+
+        ];
+    };
+    (@art $key:literal, $light:literal, $dark:literal) => {
+        Artwork {
+            light: include_bytes!(concat!("../icons/tray/", $key, $light, ".png")),
+            dark: include_bytes!(concat!("../icons/tray/", $key, $dark, ".png")),
+        }
+    };
+}
+
+icons!(
+    themed: "lid-cube",
+    "box",
+    "handle",
+    "case",
+    "modules",
+    "code",
+    "launcher",
+    "ridge",
+    "laptop",
+    "iso-ridge",
+    "iso-code",
+    "iso-nut",
+    "iso-drawers",
+    "iso-notch",
+    "iso-lifted",
+    "lid-plain",
+    "lid-slot",
+    "lid-latch",
+    "lid-overhang",
+    "lid-panel",
+    "lid-split",
+    "lid-orange",
+    "lid-tower",
+    "lid-open",
+    "lid-slabs",
+    "lid-socket";
+    plain: "alt-flat",
+    "alt-terminal",
+    "alt-four",
+    "alt-wrench",
+    "alt-monogram",
+    "alt-brackets",
+    "alt-pixel",
+    "alt-glass",
+    "classic",
+);
+
+pub fn is_icon(key: &str) -> bool {
+    ICONS.iter().any(|(k, _)| *k == key)
+}
+
+/// The icon with this key, or the default one for a key this version does not know.
+fn icon(key: &str, dark_bar: bool) -> tauri::Result<Image<'static>> {
+    let art = &ICONS.iter().find(|(k, _)| *k == key).unwrap_or(&ICONS[0]).1;
+    Image::from_bytes(if dark_bar { art.dark } else { art.light })
+}
+
+/// Key of the icon in the tray, to draw it again when the bar's theme changes.
+static CURRENT_ICON: Mutex<String> = Mutex::new(String::new());
+
+/// Shows another icon in the tray. Does nothing on a desktop without one.
+pub fn set_icon(app: &AppHandle, key: &str) -> tauri::Result<()> {
+    *CURRENT_ICON.lock().expect("tray icon") = key.to_string();
+    refresh_icon(app)
+}
+
+fn refresh_icon(app: &AppHandle) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else { return Ok(()) };
+    let key = CURRENT_ICON.lock().expect("tray icon").clone();
+    tray.set_icon_templated(Some(icon(&key, platform::tray_bar_is_dark())?))
+}
+
+pub fn setup(app: &AppHandle, icon_key: &str) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Toolbox", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
 
-    // Dedicated tray mark: bare cube without the app tile, readable at 16px. The menu bar gets a
-    // monochrome template the system tints for light and dark bars.
-    let builder = TrayIconBuilder::with_id("toolbox");
-    #[cfg(target_os = "macos")]
-    let builder = builder.icon_templated(tauri::include_image!("./icons/tray-template.png"));
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.icon(tauri::include_image!("./icons/tray.png"));
-    builder
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon_templated(icon(icon_key, platform::tray_bar_is_dark())?)
         .tooltip("OpenIDEA Toolbox")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -156,6 +245,13 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    *CURRENT_ICON.lock().expect("tray icon") = icon_key.to_string();
+    let handle = app.clone();
+    platform::on_tray_bar_theme_change(move || {
+        if let Err(e) = refresh_icon(&handle) {
+            tracing::warn!(error = %e, "could not redraw the tray icon");
+        }
+    });
 
     if let Some(window) = app.get_webview_window(MAIN) {
         #[cfg(target_os = "macos")]
@@ -388,6 +484,32 @@ mod tests {
         let blur = Blur { shortcut_key_down: true, ..Blur::default() };
         assert_eq!(blur.action(), BlurAction::HideAfterShortcut);
         assert_eq!(Blur { launching: true, ..blur }.action(), BlurAction::HideAfterShortcut);
+    }
+
+    #[test]
+    fn unknown_icons_fall_back_to_the_default() {
+        assert_eq!(ICONS[0].0, crate::application::dto::GeneralSettings::default().icon);
+        assert_eq!(icon("gone", true).unwrap().rgba(), icon(ICONS[0].0, true).unwrap().rgba());
+        assert!(is_icon("case") && !is_icon("gone"));
+    }
+
+    #[test]
+    fn every_icon_decodes_at_the_tray_size() {
+        let size = if cfg!(target_os = "macos") { 44 } else { 32 };
+        for (key, _) in ICONS {
+            for dark_bar in [false, true] {
+                let image = icon(key, dark_bar).unwrap();
+                assert_eq!((image.width(), image.height()), (size, size), "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_settings_page_offers_the_same_icons() {
+        let ts = include_str!("../../src/lib/icons.ts");
+        let groups = &ts[..ts.find("as const").unwrap()];
+        let offered: Vec<&str> = groups.split('\'').skip(1).step_by(2).collect();
+        assert_eq!(offered, ICONS.iter().map(|(k, _)| *k).collect::<Vec<_>>());
     }
 
     #[test]

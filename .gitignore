@@ -10,3 +10,5 @@ playwright-report/
 test-results/
 release-notes.md
 .openidea/
+design/concepts/
+.media-factory/
