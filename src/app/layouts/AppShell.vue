@@ -11,6 +11,8 @@ import { useProjectStore } from '@/features/projects/store'
 import { useScanStore } from '@/features/projects/scanStore'
 import { useUpdateStore } from '@/features/updates/store'
 import { useProductStore } from '@/features/products/store'
+import { useSettingsStore } from '@/features/settings/store'
+import { DEFAULT_ICON } from '@/lib/icons'
 import { hidePopup } from '@/lib/window'
 import { Events, useTauriEvent } from '@/lib/events'
 import { projectsApi } from '@/features/projects/api'
@@ -28,6 +30,7 @@ const projects = useProjectStore()
 const scan = useScanStore()
 const updates = useUpdateStore()
 const productStore = useProductStore()
+const settings = useSettingsStore()
 useLaunchFeedback()
 
 const searchOpen = ref(false)
@@ -125,6 +128,7 @@ onMounted(() => {
   scan.init(() => projects.load())
   updates.load()
   updates.checkToolbox()
+  settings.load()
 })
 </script>
 
@@ -136,7 +140,7 @@ onMounted(() => {
         <span class="text-[16px] font-semibold tracking-[-0.02em]" data-tauri-drag-region>{{ $t('nav.settings') }}</span>
       </template>
       <template v-else>
-        <LogoMark class="size-[30px] shrink-0 drop-shadow-[0_4px_10px_rgb(124_92_255/0.35)]" />
+        <LogoMark :icon="settings.settings?.general.icon ?? DEFAULT_ICON" class="size-[30px] shrink-0" data-tauri-drag-region />
         <div class="flex flex-col leading-none" data-tauri-drag-region>
           <span class="text-[10.5px] font-medium tracking-[0.01em] text-fg-muted" data-tauri-drag-region>OpenIDEA</span>
           <span class="mt-[3px] text-[18px] font-bold tracking-[-0.03em]" data-tauri-drag-region>Toolbox</span>

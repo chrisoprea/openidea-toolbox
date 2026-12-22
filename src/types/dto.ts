@@ -1,3 +1,5 @@
+import type { IconKey } from '@/lib/icons'
+
 /** IPC DTOs. Mirrors Rust `application/dto` (camelCase). Keep in sync with docs/ipc.md. */
 
 export type Id = string
@@ -174,6 +176,7 @@ export interface DownloadProgress {
 export interface SettingsDto {
   general: {
     theme: 'light' | 'dark' | 'system'
+    icon: IconKey
     language: 'en'
     launchAtStartup: boolean
     minimizeToTray: boolean

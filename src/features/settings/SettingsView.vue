@@ -2,12 +2,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FolderPlus, Radar, X } from 'lucide-vue-next'
+import LogoMark from '@/components/popup/LogoMark.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import Switch from '@/components/ui/Switch.vue'
 import { useTheme } from '@/composables/useTheme'
 import { pickFolder } from '@/lib/dialogs'
+import { iconGroups } from '@/lib/icons'
 import { platform } from '@/lib/platform'
 import { cloneJson } from '@/lib/utils'
 import { unwrap } from '@/lib/notify'
@@ -101,6 +103,20 @@ onMounted(async () => {
         <div class="set-row"><span class="flex-1">{{ $t('settings.notifications') }}</span><Switch v-model="draft.general.notifications" /></div>
       </div>
 
+      <h3 class="group-label">{{ $t('settings.icon') }}</h3>
+      <div class="panel group-list" role="radiogroup" :aria-label="$t('settings.icon')">
+        <div v-for="(keys, group) in iconGroups" :key="group" class="px-3 pt-2.5 pb-3">
+          <div class="mb-1.5 px-1 text-[12px] text-fg-muted">{{ $t(`settings.iconGroups.${group}`) }}</div>
+          <div class="grid grid-cols-7 gap-1.5">
+            <label v-for="i in keys" :key="i" class="icon-choice" :title="$t(`settings.icons.${i}`)">
+              <input v-model="draft.general.icon" type="radio" name="icon" :value="i" class="sr-only" :aria-label="$t(`settings.icons.${i}`)" />
+              <LogoMark :icon="i" class="size-8" />
+            </label>
+          </div>
+        </div>
+      </div>
+      <p class="group-foot">{{ $t('settings.iconHint') }}</p>
+
       <h3 class="group-label">{{ $t('settings.scanRoots') }}</h3>
       <div class="panel group-list">
         <div v-for="r in roots" :key="r.id" class="set-row">
@@ -179,6 +195,9 @@ onMounted(async () => {
 .group-foot { @apply px-4 pt-1.5 text-[11.5px] leading-snug text-fg-faint; }
 .group-list > * + * { box-shadow: inset 0 0.5px 0 var(--color-separator); }
 .set-row { @apply flex min-h-11 items-center gap-3 px-4 py-1.5 text-[13px] transition-colors first:rounded-t-[14px] last:rounded-b-[14px]; }
+.icon-choice { @apply relative grid aspect-square cursor-pointer place-items-center rounded-[10px] transition-colors hover:bg-fill; }
+.icon-choice:has(:checked) { @apply bg-accent-soft ring-2 ring-accent; }
+.icon-choice:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .field { @apply h-7 rounded-[7px] bg-fill px-2 text-[12.5px] outline-none ring-accent/60 focus:ring-2; }
 .field option { background: var(--color-elevated); }
 </style>

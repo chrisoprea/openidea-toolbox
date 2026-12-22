@@ -80,6 +80,18 @@ test('settings persist and back navigation', async ({ page }) => {
   await expect(page.locator('input[type=number]').last()).toHaveValue('30')
 })
 
+test('the chosen icon replaces the one in the header', async ({ page }) => {
+  const logo = page.locator('header img')
+  const before = await logo.getAttribute('src')
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByRole('radio', { name: 'Cube', exact: true })).toBeChecked()
+  await page.locator('label', { has: page.getByRole('radio', { name: 'Tool case' }) }).click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Settings saved')).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).first().click()
+  await expect(logo).not.toHaveAttribute('src', before!)
+})
+
 test('settings selects open inside the popup', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.getByRole('combobox', { name: 'Theme' }).click()

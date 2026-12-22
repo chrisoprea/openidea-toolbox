@@ -97,6 +97,38 @@ pub fn file_version(_path: &std::path::Path) -> Option<String> {
     None
 }
 
+/// HKCU key with the user's theme choices.
+pub const THEME_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+/// Whether the taskbar is dark ("Windows mode" in Settings), if Windows records it.
+#[cfg(windows)]
+pub fn taskbar_is_dark() -> Option<bool> {
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(THEME_KEY).ok()?;
+    key.get_value::<u32, _>("SystemUsesLightTheme").ok().map(|light| light == 0)
+}
+
+#[cfg(not(windows))]
+pub fn taskbar_is_dark() -> Option<bool> {
+    None
+}
+
+/// Calls `changed` each time a value of this HKCU key changes, from a thread that sleeps in between.
+#[cfg(windows)]
+pub fn watch_key(path: &'static str, changed: impl Fn() + Send + 'static) {
+    use windows_sys::Win32::System::Registry::{RegNotifyChangeKeyValue, REG_NOTIFY_CHANGE_LAST_SET};
+    std::thread::spawn(move || {
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let Ok(key) = hkcu.open_subkey_with_flags(path, winreg::enums::KEY_NOTIFY) else { return };
+        // SAFETY: the handle stays open for the whole loop; without an event the call blocks.
+        while unsafe { RegNotifyChangeKeyValue(key.raw_handle() as _, 0, REG_NOTIFY_CHANGE_LAST_SET, std::ptr::null_mut(), 0) } == 0 {
+            changed();
+        }
+    });
+}
+
+#[cfg(not(windows))]
+pub fn watch_key(_: &'static str, _: impl Fn() + Send + 'static) {}
+
 /// Whether either Windows key is held down right now.
 #[cfg(windows)]
 pub fn win_key_down() -> bool {
@@ -289,6 +321,25 @@ mod tests {
             assert!(v.split('.').count() >= 3);
         }
         assert!(file_version(std::path::Path::new(r"C:\missing.exe")).is_none());
+    }
+
+    #[test]
+    fn a_watched_key_reports_every_change() {
+        use std::time::Duration;
+        const PATH: &str = r"Software\OpenIDEAToolboxTest\watch";
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let (key, _) = hkcu.create_subkey(PATH).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        watch_key(PATH, move || {
+            let _ = tx.send(());
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        for value in [1u32, 0] {
+            key.set_value("SystemUsesLightTheme", &value).unwrap();
+            let seen = rx.recv_timeout(Duration::from_secs(5));
+            assert!(seen.is_ok(), "no notification for {value}");
+        }
+        hkcu.delete_subkey_all(r"Software\OpenIDEAToolboxTest").unwrap();
     }
 
     #[test]

@@ -29,7 +29,8 @@ The UI is a compact popup anchored to the tray icon, not a full window: keep it 
   - `lib/` — `ipc.ts` (`call<T>()`), `events.ts`, `platform.ts` (OS and shortcut notation),
     `mock/` (in-memory backend for `pnpm dev`, Vitest and Playwright).
   - `locales/en.json` — every user-visible string.
-- `e2e/` — Playwright tests against the mock backend. `design/` — icon sources.
+- `e2e/` — Playwright tests against the mock backend. `design/` — icon sources: `icons.mjs` draws
+  the box icons, `icons/` holds the others. A new icon also goes in `tray.rs`, `src/lib/icons.ts` and `en.json`.
 - `docs/` — [integrations](docs/integrations.md) (manifest format, with
   `integration.schema.json`) and the [IPC contract](docs/ipc.md).
 
@@ -42,7 +43,7 @@ The UI is a compact popup anchored to the tray icon, not a full window: keep it 
 | `pnpm dev` | UI only, in a browser, on the mock backend (`?platform=macos` or `linux` to preview another OS) |
 | `pnpm typecheck` · `pnpm test` · `pnpm e2e` | frontend checks |
 | `cargo fmt --check` · `cargo clippy --all-targets -- -D warnings` · `cargo test` | backend checks, in `src-tauri/` |
-| `pnpm icons:tray` | re-render the tray icons from `design/*.svg` |
+| `pnpm icons` | re-render the selectable icons (popup, tray) and the app icon |
 
 On Windows run cargo from PowerShell or cmd: Git Bash's `link` shadows the MSVC linker.
 Linux checks from any OS, with Docker:
